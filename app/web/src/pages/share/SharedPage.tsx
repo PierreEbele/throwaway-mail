@@ -296,7 +296,7 @@ function OpenShare({
       {inbox.addresses.length === 0 && <p className="card p-6 text-center text-sm text-zinc-500">{t.noAddress}</p>}
 
       {inbox.addresses.length > 1 && (
-        <nav className="mb-3 flex flex-wrap gap-1.5" aria-label={t.all}>
+        <nav className="mb-3 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto" aria-label={t.all}>
           <Chip active={!addressId} onClick={() => setAddressId(null)}>
             {t.all}
           </Chip>

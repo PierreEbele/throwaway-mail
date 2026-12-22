@@ -57,3 +57,22 @@ test("share an address with a password; a visitor without an account reads its m
   await expect(visitor.getByText("This link does not work")).toBeVisible();
   await visitor.context().close();
 });
+
+test("share a whole domain", async ({ page, browser }) => {
+  await ssoLogin(page);
+  await domainAndAddress(page, "whole.e2e.test", "e2e-whole", "Whole shop");
+  const on = page.getByRole("button", { name: "Turn sharing on" });
+  await page.goto("/shares");
+  await on.or(page.getByRole("button", { name: "Turn off" })).waitFor();
+  if (await on.isVisible()) await on.click();
+  await page.getByRole("radio", { name: "A whole domain" }).check();
+  await page.getByRole("combobox", { name: "A whole domain" }).selectOption({ label: "@whole.e2e.test (1)" });
+  await page.getByRole("button", { name: "Create the link" }).click();
+  const url = await page.getByTestId("share-url").innerText();
+  await expect(page.getByText("Domain @whole.e2e.test")).toBeVisible();
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(url);
+  await expect(visitor.getByRole("heading", { name: "whole.e2e.test" })).toBeVisible();
+  await expect(visitor.getByText("e2e-whole@whole.e2e.test")).toBeVisible();
+  await visitor.context().close();
+});

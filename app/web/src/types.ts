@@ -82,6 +82,9 @@ export interface Share {
   token: string;
   url: string;
   category_id: string | null;
+  /** Set when the share covers every address of its owner on a domain. */
+  domain_id: string | null;
+  domain: string | null;
   address_ids: string[] | null;
   has_password: boolean;
   /** Visitors get the verification codes, not the mail. */

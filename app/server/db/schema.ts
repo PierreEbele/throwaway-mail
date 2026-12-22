@@ -810,6 +810,8 @@ export const shares = sqliteTable(
     name: text("name"),
     /** Share every address currently in this category; null: the addresses in share_addresses. */
     categoryId: text("category_id").references(() => categories.id, { onDelete: "cascade" }),
+    /** Share every address the owner has on this domain, future ones included. */
+    domainId: text("domain_id").references(() => domains.id, { onDelete: "cascade" }),
     passwordHash: text("password_hash"),
     /** Signs visitor keys; replaced with the password or the link, which signs every visitor out. */
     keySecret: text("key_secret").notNull(),

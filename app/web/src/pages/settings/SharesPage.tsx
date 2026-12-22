@@ -5,6 +5,7 @@ import { del, get, patch, post, put } from "../../api";
 import type { Address, Category, Share, ShareVisit } from "../../types";
 import { CopyButton, EmptyState, ErrorText, Modal, PageHeader, Spinner, confirmAction, useToast } from "../../components/ui";
 import { invalidate, useShares } from "../../queries";
+import { useDomains } from "../Addresses";
 import { useAuth } from "../../auth";
 import { browserOf, fullDate } from "../../util";
 import { useT } from "../../i18n";
@@ -22,7 +23,9 @@ export function SharesPage() {
   const tch = useT().channels;
   const [sp] = useSearchParams();
   const preset = sp.get("address")?.split(",").filter(Boolean) ?? [];
-  const [kind, setKind] = useState<"addresses" | "category">(sp.get("category") ? "category" : "addresses");
+  const [kind, setKind] = useState<"addresses" | "category" | "domain">(sp.get("category") ? "category" : "addresses");
+  const [domainId, setDomainId] = useState("");
+  const domains = useDomains();
   const [picked, setPicked] = useState<Set<string>>(new Set(preset));
   const [categoryId, setCategoryId] = useState(sp.get("category") ?? "");
   const [name, setName] = useState("");
@@ -62,7 +65,7 @@ export function SharesPage() {
     mutationFn: () =>
       post<{ share: Share }>("/v1/shares", {
         name: name.trim() || null,
-        ...(kind === "category" ? { category_id: categoryId } : { address_ids: [...picked] }),
+        ...(kind === "category" ? { category_id: categoryId } : kind === "domain" ? { domain_id: domainId } : { address_ids: [...picked] }),
         password: password || null,
         expires_in_days: expiryDays ? Number(expiryDays) : null,
         codes_only: codesOnly,
@@ -101,7 +104,7 @@ export function SharesPage() {
     update.mutate({ id: s.id, body: { password: pw || null }, done: pw ? t.passwordChanged : t.passwordRemoved });
   };
 
-  const canCreate = kind === "category" ? !!categoryId : picked.size > 0;
+  const canCreate = kind === "category" ? !!categoryId : kind === "domain" ? !!domainId : picked.size > 0;
   const label = (s: Share) => s.name || t.untitled;
 
   return (
@@ -183,7 +186,7 @@ export function SharesPage() {
 
           <fieldset>
             <legend className="label">{t.what}</legend>
-            <div className="flex gap-4 text-sm">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               <label className="flex items-center gap-2">
                 <input type="radio" name="share-kind" checked={kind === "addresses"} onChange={() => setKind("addresses")} />
                 {t.someAddresses}
@@ -191,6 +194,10 @@ export function SharesPage() {
               <label className="flex items-center gap-2">
                 <input type="radio" name="share-kind" checked={kind === "category"} onChange={() => setKind("category")} />
                 {t.aCategory}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="share-kind" checked={kind === "domain"} onChange={() => setKind("domain")} />
+                {t.aDomain}
               </label>
             </div>
           </fieldset>
@@ -212,6 +219,22 @@ export function SharesPage() {
                 </select>
               )}
               <p className="mt-1 text-xs text-zinc-500">{t.categoryHelp}</p>
+            </div>
+          )}
+
+          {kind === "domain" && (
+            <div>
+              <select aria-label={t.aDomain} className="input" value={domainId} onChange={(e) => setDomainId(e.target.value)}>
+                <option value="" disabled>
+                  —
+                </option>
+                {(domains.data ?? []).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    @{x.name} ({(addrs.data ?? []).filter((a) => a.email.endsWith(`@${x.name}`)).length})
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-zinc-500">{t.domainHelp}</p>
             </div>
           )}
 
@@ -330,7 +353,9 @@ export function SharesPage() {
                       <span className="block text-xs text-zinc-500">{fullDate(s.created_at)}</span>
                     </td>
                     <td data-label={t.colContent} className="px-4 py-2">
-                      {s.category_id ? (
+                      {s.domain_id ? (
+                        t.domain(s.domain ?? "")
+                      ) : s.category_id ? (
                         t.category(catName.get(s.category_id) ?? "")
                       ) : (
                         <span title={(s.address_ids ?? []).map((id) => addrLabel.get(id)?.email ?? id).join("\n")}>

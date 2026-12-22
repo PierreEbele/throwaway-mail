@@ -53,7 +53,11 @@ export function sharesCovering(deps: Pick<Deps, "db">, address: Address): Share[
       and(
         eq(shares.userId, address.userId),
         eq(users.disabled, false),
-        or(eq(shareAddresses.addressId, address.id), address.categoryId ? eq(shares.categoryId, address.categoryId) : isNull(shares.id)),
+        or(
+          eq(shareAddresses.addressId, address.id),
+          eq(shares.domainId, address.domainId),
+          address.categoryId ? eq(shares.categoryId, address.categoryId) : undefined,
+        ),
       ),
     )
     .all()

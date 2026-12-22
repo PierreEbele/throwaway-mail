@@ -242,7 +242,7 @@ curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" $TM/
 # {"share":{"id":"shr_…","url":"https://mail-app.example.com/s#…","token":"…","has_password":true,…}}
 ```
 
-Give either `address_ids` or `category_id`; `password` and `expires_in_days` are optional. `"codes_only":true` gives
+Give one of `address_ids`, `category_id` or `domain_id` (every address you have on the domain, now and later); `password` and `expires_in_days` are optional. `"codes_only":true` gives
 visitors the codes without the mail. `"single_use":true` shows only mail received from now on and closes the link 15 minutes
 after the first code (`used_at`, `closes_at`); sending it again with `PATCH` reopens the share for one more code.
 `GET /v1/shares/:id/visits` lists who opened the link (`at`, `outcome`: `ok` or `wrong_password`, `ip`, `user_agent`).

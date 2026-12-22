@@ -53,20 +53,23 @@ function requireSharing(d: Deps) {
 const sharePassword = z.string().min(6, "Password must be at least 6 characters").max(200);
 
 function shareOut(d: Deps, s: Share) {
-  const ids = s.categoryId
-    ? null
-    : d.db
-        .select({ id: shareAddresses.addressId })
-        .from(shareAddresses)
-        .where(eq(shareAddresses.shareId, s.id))
-        .all()
-        .map((r) => r.id);
+  const ids =
+    s.categoryId || s.domainId
+      ? null
+      : d.db
+          .select({ id: shareAddresses.addressId })
+          .from(shareAddresses)
+          .where(eq(shareAddresses.shareId, s.id))
+          .all()
+          .map((r) => r.id);
   return {
     id: s.id,
     name: s.name,
     token: s.token,
     url: `${d.config.APP_URL.replace(/\/$/, "")}/s#${s.token}`,
     category_id: s.categoryId,
+    domain_id: s.domainId,
+    domain: s.domainId ? (d.db.select({ name: domains.name }).from(domains).where(eq(domains.id, s.domainId)).get()?.name ?? null) : null,
     address_ids: ids,
     has_password: !!s.passwordHash,
     codes_only: s.codesOnly,
@@ -99,11 +102,11 @@ function ownedShare(d: Deps, userId: string, id: string) {
 /** Address ids of the owner's addresses a share covers right now (an address handed to another user drops out). */
 function sharedAddressIds(d: Deps, s: Share): string[] {
   const conds = [eq(addresses.userId, s.userId), eq(addresses.isUnassigned, false)];
-  if (s.categoryId) {
+  if (s.categoryId || s.domainId) {
     return d.db
       .select({ id: addresses.id })
       .from(addresses)
-      .where(and(...conds, eq(addresses.categoryId, s.categoryId)))
+      .where(and(...conds, s.domainId ? eq(addresses.domainId, s.domainId) : eq(addresses.categoryId, s.categoryId!)))
       .all()
       .map((r) => r.id);
   }
@@ -191,9 +194,9 @@ export function registerShares(r: ApiRouter) {
     {
       method: "post",
       path: "/v1/shares",
-      summary: "Share addresses or a category through a secret link, optionally with a password",
+      summary: "Share addresses, a category or a whole domain through a secret link, optionally with a password",
       description:
-        "Visitors need no account (their IP and user agent are logged). They read the mail (archived and quarantined mail left out) but cannot change anything. A category share follows the category: addresses moved in or out are shared or unshared.",
+        'Visitors need no account (their IP and user agent are logged). They read the mail (archived and quarantined mail left out) but cannot change anything. A category share follows the category: addresses moved in or out are shared or unshared. A domain share covers every address you have on the domain, including those created later (never other users\' addresses, nor the "To sort" box).',
       tags: ["shares"],
       auth: "user",
       body: z
@@ -201,6 +204,7 @@ export function registerShares(r: ApiRouter) {
           name: z.string().trim().max(100).nullable().optional(),
           address_ids: z.array(z.string()).min(1).max(MAX_ADDRESSES).optional(),
           category_id: z.string().optional(),
+          domain_id: z.string().optional().describe("Every address you have on this domain, now and later"),
           password: sharePassword.nullable().optional(),
           expires_in_days: z.number().int().min(1).max(3650).nullable().optional(),
           codes_only: z.boolean().default(false).describe("Visitors get the verification codes, not the mail"),
@@ -209,7 +213,9 @@ export function registerShares(r: ApiRouter) {
             .default(false)
             .describe("Only mail received from now on is shown, and the link closes 15 minutes after the first code"),
         })
-        .refine((b) => !!b.address_ids !== !!b.category_id, { message: "Give either address_ids or category_id" }),
+        .refine((b) => [b.address_ids, b.category_id, b.domain_id].filter(Boolean).length === 1, {
+          message: "Give one of address_ids, category_id or domain_id",
+        }),
     },
     async (c, { body }) => {
       const d = c.get("deps");
@@ -218,12 +224,15 @@ export function registerShares(r: ApiRouter) {
       const ids = [...new Set(body.address_ids ?? [])];
       for (const id of ids) ownedAddress(d, user, id);
       if (body.category_id) ownedCategory(d, user, body.category_id);
+      if (body.domain_id && !d.db.select({ id: domains.id }).from(domains).where(eq(domains.id, body.domain_id)).get())
+        throw notFound("Domain");
       const s: Share = {
         id: newId("shr"),
         userId: user.id,
         token: randomString(TOKEN_LEN),
         name: body.name || null,
         categoryId: body.category_id ?? null,
+        domainId: body.domain_id ?? null,
         passwordHash: body.password ? await hashPassword(body.password) : null,
         keySecret: randomToken(),
         codesOnly: body.codes_only,
@@ -239,7 +248,12 @@ export function registerShares(r: ApiRouter) {
             .values(ids.map((addressId) => ({ shareId: s.id, addressId })))
             .run();
       });
-      audit(d, user.id, "share.create", s.id, { addresses: ids.length || null, category: s.categoryId, password: !!s.passwordHash });
+      audit(d, user.id, "share.create", s.id, {
+        addresses: ids.length || null,
+        category: s.categoryId,
+        domain: s.domainId,
+        password: !!s.passwordHash,
+      });
       return c.json({ share: shareOut(d, s) }, 201);
     },
   );
@@ -267,7 +281,8 @@ export function registerShares(r: ApiRouter) {
       requireSharing(d);
       const user = c.get("user")!;
       const s = ownedShare(d, user.id, c.req.param("id")!);
-      if (body.address_ids && s.categoryId) throw badRequest("This share follows a category; its addresses cannot be listed");
+      if (body.address_ids && (s.categoryId || s.domainId))
+        throw badRequest("This share follows a category or a domain; its addresses cannot be listed");
       const ids = body.address_ids ? [...new Set(body.address_ids)] : null;
       for (const id of ids ?? []) ownedAddress(d, user, id);
       const set: Partial<Share> = {};
@@ -461,7 +476,7 @@ export function registerShares(r: ApiRouter) {
         ? d.db.select({ name: categories.name }).from(categories).where(eq(categories.id, s.categoryId)).get()
         : null;
       return c.json({
-        name: s.name ?? category?.name ?? null,
+        name: s.name ?? category?.name ?? rows.find((x) => x.a.domainId === s.domainId)?.domain ?? null,
         expires_at: shareClosesAt(s),
         codes_only: s.codesOnly,
         single_use: s.singleUseSince !== null,

@@ -172,10 +172,15 @@ export class Shares {
   async list(opts?: RequestOptions): Promise<Share[]> {
     return (await this.http.get<{ shares: Share[] }>("/v1/shares", undefined, opts)).shares;
   }
-  /** Give either `addressIds` or `categoryId`. */
-  async create(p: ShareParams & { categoryId?: string }, opts?: RequestOptions): Promise<Share> {
-    return (await this.http.post<{ share: Share }>("/v1/shares", { ...shareBody(p), ...compact({ category_id: p.categoryId }) }, opts))
-      .share;
+  /** Give one of `addressIds`, `categoryId` or `domainId` (every address you have on it, now and later). */
+  async create(p: ShareParams & { categoryId?: string; domainId?: string }, opts?: RequestOptions): Promise<Share> {
+    return (
+      await this.http.post<{ share: Share }>(
+        "/v1/shares",
+        { ...shareBody(p), ...compact({ category_id: p.categoryId, domain_id: p.domainId }) },
+        opts,
+      )
+    ).share;
   }
   /** `newLink` replaces the link; a new link or password signs every visitor out. */
   async update(id: string, p: ShareParams & { newLink?: boolean }, opts?: RequestOptions): Promise<Share> {

@@ -115,7 +115,9 @@ turns sharing on for the server (**Shares → Turn sharing on**); it is off by d
 link without deleting the shares.
 
 - **Create a link** under **Shares**, or with _Share_ in an address's menu or the multi-selection bar. Share some
-  addresses, or a whole category: addresses moved into or out of the category are then shared or unshared.
+  addresses, a whole category (addresses moved into or out of it are then shared or unshared), or a whole domain: every
+  address you have on it, including the ones created later. Other users' addresses on the domain and the _To sort_ box
+  are never shared.
 - **Password** and **expiry** are optional. Send the password separately from the link; it is only shown once.
 - **Visitors only read**: the mail, its code and its links. Archived and quarantined mail, headers, and your
   forwarding settings are not shown. They need no account and get no cookie.

@@ -1,0 +1,1 @@
+ALTER TABLE `shares` ADD `domain_id` text REFERENCES domains(id) ON DELETE cascade;

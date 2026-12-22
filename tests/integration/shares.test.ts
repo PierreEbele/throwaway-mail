@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { addDomain, ingest, loginAs, makeTestApp, setupAdmin, simpleEml, type TestApp } from "../helpers.js";
-import { messages, users } from "../../app/server/db/schema.js";
+import { domains, messages, users } from "../../app/server/db/schema.js";
 
 async function setup() {
   const t = makeTestApp();
@@ -276,5 +276,43 @@ describe("shares", () => {
     const again = (await user.patch(`/v1/shares/${share.id}`, { single_use: true })).json.share;
     expect(again.used_at).toBeNull();
     expect(await subjects()).toEqual([]);
+  });
+
+  it("shares a whole domain: all of the owner's addresses on it, future ones too, and nobody else's", async () => {
+    const { t, admin, user, a, b, hidden } = await setup();
+    await addDomain(admin, "other.example.test");
+    const elsewhere = (await user.post("/v1/addresses", { site_name: "Elsewhere", domain: "other.example.test" })).json.address;
+    const neighbour = loginAs(t, "n@example.org");
+    const theirs = (await neighbour.post("/v1/addresses", { site_name: "Neighbour", domain: "mail.example.test" })).json.address;
+    await ingest(t, theirs.email, simpleEml({ subject: "Private", text: "Not yours" }));
+    const domain = (await user.get("/v1/domains")).json.domains.find((x: any) => x.name === "mail.example.test");
+
+    expect((await user.post("/v1/shares", { domain_id: "dom_nope" })).status).toBe(404);
+    expect((await user.post("/v1/shares", { domain_id: domain.id, address_ids: [a.id] })).status).toBe(400);
+    const share = (await user.post("/v1/shares", { domain_id: domain.id })).json.share;
+    expect(share).toMatchObject({ domain_id: domain.id, domain: "mail.example.test", address_ids: null, category_id: null });
+    expect((await user.patch(`/v1/shares/${share.id}`, { address_ids: [a.id] })).status).toBe(400);
+
+    const inbox = async () => (await visit(t, "GET", "/shared/inbox", { token: share.token })).json;
+    const ids = async () => (await inbox()).addresses.map((x: any) => x.id).sort();
+    expect((await inbox()).name).toBe("mail.example.test");
+    expect(await ids()).toEqual([a.id, b.id, hidden.id].sort());
+    const later = (await user.post("/v1/addresses", { site_name: "Later", domain: "mail.example.test" })).json.address;
+    expect(await ids()).toEqual([a.id, b.id, hidden.id, later.id].sort());
+    const subjects = (await visit(t, "GET", "/shared/messages", { token: share.token })).json.messages.map((m: any) => m.subject);
+    expect(subjects).not.toContain("Private");
+    for (const id of [theirs.id, elsewhere.id])
+      expect((await visit(t, "GET", `/shared/messages?address_id=${id}`, { token: share.token })).status).toBe(404);
+
+    // Single use follows the domain too; a neighbour's code does not use it up.
+    await user.patch(`/v1/shares/${share.id}`, { single_use: true });
+    await ingest(t, theirs.email, simpleEml({ subject: "n", text: "Your verification code is 111222" }));
+    expect((await user.get("/v1/shares")).json.shares[0].used_at).toBeNull();
+    await ingest(t, later.email, simpleEml({ subject: "l", text: "Your verification code is 333444" }));
+    expect((await user.get("/v1/shares")).json.shares[0].used_at).not.toBeNull();
+
+    // Deleting the domain ends the share with it.
+    t.deps.db.delete(domains).where(eq(domains.id, domain.id)).run();
+    expect((await user.get("/v1/shares")).json.shares).toEqual([]);
   });
 });
