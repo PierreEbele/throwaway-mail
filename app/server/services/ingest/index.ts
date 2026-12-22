@@ -320,6 +320,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     at: now,
     preview: email.text ?? null,
     notifyTargets: effect.notify,
+    quarantined: effect.quarantine,
   });
   recordMatches(deps, effect);
   applyAddressEffects(deps, address, effect, senderAddr);

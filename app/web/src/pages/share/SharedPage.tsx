@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CopyButton, Spinner } from "../../components/ui";
+import { CopyButton, ErrorText, Modal, Spinner, useToast } from "../../components/ui";
 import { emailDoc } from "../address/MessageView";
 import { formatBytes, fullDate, timeAgo } from "../../util";
 import { useT } from "../../i18n";
@@ -269,6 +269,7 @@ function OpenShare({
           <h1 className="text-xl font-semibold break-words">{title}</h1>
           {inbox.expires_at && <p className="text-xs text-zinc-500">{t.expires(fullDate(inbox.expires_at))}</p>}
         </div>
+        <VisitorPush token={token} shareKey={shareKey} addresses={inbox.addresses} />
         <button className="btn-ghost" onClick={() => load().catch(onFail)}>
           {t.refresh}
         </button>
@@ -470,5 +471,151 @@ function OpenMessage({
         </div>
       )}
     </article>
+  );
+}
+
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const b64ToBytes = (b64: string) => {
+  const raw = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
+};
+
+/** This browser's push subscription for the app's service worker (registered on demand: the share page has none). */
+async function browserSubscription(create: boolean, publicKey?: string): Promise<PushSubscription | null> {
+  if (!pushSupported()) return null;
+  const reg = (await navigator.serviceWorker.getRegistration()) ?? (create ? await navigator.serviceWorker.register("/sw.js") : undefined);
+  if (!reg) return null;
+  await navigator.serviceWorker.ready;
+  const existing = await reg.pushManager.getSubscription();
+  if (existing || !create || !publicKey) return existing;
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+}
+
+type PushState = { subscribed: boolean; mode?: "all" | "codes"; address_ids?: string[] | null };
+
+/** "Notify me": Web Push for this share, every mail or only codes, all or some shared addresses. No account. */
+function VisitorPush({ token, shareKey, addresses }: { token: string; shareKey: string; addresses: SharedAddress[] }) {
+  const t = useT().channels;
+  const toast = useToast();
+  const [state, setState] = useState<PushState>({ subscribed: false });
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"all" | "codes">("all");
+  const [only, setOnly] = useState<string[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const sub = await browserSubscription(false).catch(() => null);
+      if (!sub) return;
+      const r = await call<PushState>("POST", "/shared/push/status", token, shareKey, { endpoint: sub.endpoint });
+      setState(r);
+      if (r.subscribed) {
+        setMode(r.mode ?? "all");
+        setOnly(r.address_ids ?? null);
+      }
+    })().catch(() => {});
+  }, [token, shareKey]);
+
+  if (!pushSupported()) return null;
+
+  const subscribe = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if ((await Notification.requestPermission()) !== "granted") throw new Error(t.visitBlocked);
+      const { public_key } = await call<{ public_key: string }>("GET", "/shared/push/key", token, shareKey);
+      const sub = await browserSubscription(true, public_key);
+      if (!sub) throw new Error(t.visitUnsupported);
+      const json = sub.toJSON();
+      const r = await call<PushState>("POST", "/shared/push", token, shareKey, {
+        endpoint: json.endpoint,
+        keys: json.keys,
+        mode,
+        address_ids: only,
+      });
+      setState(r);
+      setOpen(false);
+      toast(t.visitOn, "success");
+    } catch (e) {
+      setError(e instanceof ShareError ? new Error(e.code) : e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const unsubscribe = async () => {
+    setBusy(true);
+    try {
+      const sub = await browserSubscription(false);
+      // Only this share: the browser's subscription may serve other shares or the owner's account too.
+      if (sub) await call("POST", "/shared/push/remove", token, shareKey, { endpoint: sub.endpoint });
+      setState({ subscribed: false });
+      setOpen(false);
+      toast(t.visitOff, "success");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <button className={state.subscribed ? "btn-secondary" : "btn-ghost"} onClick={() => setOpen(true)} aria-pressed={state.subscribed}>
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+          <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" />
+        </svg>
+        {state.subscribed ? t.visitNotifyOn : t.visitNotify}
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={t.visitNotifyTitle}>
+        <div className="space-y-4 text-sm">
+          <p className="text-zinc-600 dark:text-zinc-400">{t.visitNotifyHelp}</p>
+          <fieldset className="space-y-1">
+            {(["all", "codes"] as const).map((m) => (
+              <label key={m} className="flex items-center gap-2">
+                <input type="radio" name="visit-mode" checked={mode === m} onChange={() => setMode(m)} />
+                {m === "all" ? t.visitAll : t.visitCodes}
+              </label>
+            ))}
+          </fieldset>
+          {addresses.length > 1 && (
+            <fieldset className="space-y-1">
+              <legend className="label">{t.visitWhich}</legend>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={only === null}
+                  onChange={(e) => setOnly(e.target.checked ? null : addresses.map((a) => a.id))}
+                />
+                {t.visitAllAddresses}
+              </label>
+              {only !== null &&
+                addresses.map((a) => (
+                  <label key={a.id} className="ml-6 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={only.includes(a.id)}
+                      onChange={(e) => {
+                        const next = e.target.checked ? [...only, a.id] : only.filter((x) => x !== a.id);
+                        if (next.length) setOnly(next);
+                      }}
+                    />
+                    <span className="truncate">{a.site_name}</span>
+                  </label>
+                ))}
+            </fieldset>
+          )}
+          <ErrorText error={error} />
+          <div className="flex justify-end gap-2">
+            {state.subscribed && (
+              <button className="btn-ghost text-red-600" disabled={busy} onClick={unsubscribe}>
+                {t.visitUnsubscribe}
+              </button>
+            )}
+            <button className="btn-primary" disabled={busy} onClick={subscribe}>
+              {state.subscribed ? t.visitUpdate : t.visitSubscribe}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </>
   );
 }

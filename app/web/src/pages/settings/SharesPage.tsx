@@ -19,6 +19,7 @@ export function SharesPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const t = useT().shares.manage;
+  const tch = useT().channels;
   const [sp] = useSearchParams();
   const preset = sp.get("address")?.split(",").filter(Boolean) ?? [];
   const [kind, setKind] = useState<"addresses" | "category">(sp.get("category") ? "category" : "addresses");
@@ -315,6 +316,7 @@ export function SharesPage() {
                     </td>
                     <td data-label={t.colAccess} className="px-4 py-2">
                       {s.has_password ? t.withPassword : t.linkOnly}
+                      {s.subscribers > 0 && <span className="block text-xs text-zinc-500">{tch.subscribers(s.subscribers)}</span>}
                     </td>
                     <td data-label={t.colExpires} className="px-4 py-2">
                       {s.expires_at ? <span className={expired ? "text-red-600" : ""}>{fullDate(s.expires_at)}</span> : t.never}

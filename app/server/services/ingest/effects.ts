@@ -4,6 +4,7 @@ import { addresses, leakEvents, messages, type Address } from "../../db/schema.j
 import { newId } from "../../lib/crypto.js";
 import { baseDomain, senderDomain } from "../../lib/senders.js";
 import { notify } from "../notify.js";
+import { notifyShareVisitors } from "../share-push.js";
 
 type Db = Pick<Deps["db"], "insert" | "update">;
 
@@ -38,6 +39,8 @@ export interface StoredMail {
   preview?: string | null;
   /** Notification channels the matching rules asked for. */
   notifyTargets?: string[];
+  /** Held in quarantine: hidden from share visitors, so they are not told about it either. */
+  quarantined?: boolean;
 }
 
 /**
@@ -64,6 +67,7 @@ export function afterStore(deps: Deps, m: StoredMail): void {
       { force: m.notifyTargets },
     ),
   ];
+  if (!m.quarantined) pushes.push(notifyShareVisitors(deps, address, { subject: m.subject, from: m.from, code: m.code }));
   if (m.code) {
     pushes.push(
       notify(deps, address.userId, {

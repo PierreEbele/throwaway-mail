@@ -78,6 +78,8 @@ export interface Share {
   has_password: boolean;
   expires_at: number | null;
   created_at: number;
+  /** Visitor browsers subscribed to push notifications. */
+  subscribers: number;
 }
 /** Which channels notify an address / a category's addresses. */
 export type NotifyChoice = { mode: "default" | "mute" | "only"; target_ids?: string[] };

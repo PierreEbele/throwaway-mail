@@ -1,6 +1,6 @@
 import { area } from "../widen";
 
-/** Notification channels: editor, per address / category choice, quiet hours. */
+/** Notification channels: editor, per address / category choice, quiet hours, share visitors' push. */
 export const channels = area(
   {
     kinds: {
@@ -104,6 +104,23 @@ export const channels = area(
     // Rules
     ruleNotify: "Notify on",
     ruleNotifyDescribe: (names: string) => `notify on ${names}`,
+    // Share visitors
+    visitNotify: "Notify me",
+    visitNotifyOn: "Notifications on",
+    visitNotifyTitle: "Get notified of new mail",
+    visitNotifyHelp: "This browser shows a notification when mail arrives. No account; turn it off any time.",
+    visitAll: "Every mail",
+    visitCodes: "Only verification codes",
+    visitWhich: "Addresses",
+    visitAllAddresses: "All the shared addresses",
+    visitSubscribe: "Turn on",
+    visitUpdate: "Save",
+    visitUnsubscribe: "Turn off",
+    visitOn: "You will be notified",
+    visitOff: "Notifications turned off",
+    visitUnsupported: "This browser cannot show push notifications (on iPhone / iPad, add this page to the Home Screen first).",
+    visitBlocked: "Notifications are blocked for this site in the browser settings.",
+    subscribers: (n: number) => (n === 1 ? "1 browser notified" : `${n} browsers notified`),
   },
   {
     kinds: {
@@ -207,5 +224,22 @@ export const channels = area(
     mutedBadge: "muette",
     ruleNotify: "Notifier sur",
     ruleNotifyDescribe: (names) => `notifier sur ${names}`,
+    visitNotify: "Me prévenir",
+    visitNotifyOn: "Notifications activées",
+    visitNotifyTitle: "Être prévenu des nouveaux courriels",
+    visitNotifyHelp: "Ce navigateur affiche une notification à l’arrivée d’un courriel. Sans compte ; désactivable à tout moment.",
+    visitAll: "Chaque courriel",
+    visitCodes: "Seulement les codes de vérification",
+    visitWhich: "Adresses",
+    visitAllAddresses: "Toutes les adresses partagées",
+    visitSubscribe: "Activer",
+    visitUpdate: "Enregistrer",
+    visitUnsubscribe: "Désactiver",
+    visitOn: "Vous serez prévenu",
+    visitOff: "Notifications désactivées",
+    visitUnsupported:
+      "Ce navigateur ne peut pas afficher de notifications push (sur iPhone / iPad, ajoutez d’abord cette page à l’écran d’accueil).",
+    visitBlocked: "Les notifications sont bloquées pour ce site dans les réglages du navigateur.",
+    subscribers: (n) => (n === 1 ? "1 navigateur prévenu" : `${n} navigateurs prévenus`),
   },
 );

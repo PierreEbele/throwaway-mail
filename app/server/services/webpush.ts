@@ -80,8 +80,18 @@ export function webPushRequest(
   payload: PushPayload,
   urgent: boolean,
 ): { url: string; init: RequestInit } {
+  return webPushRequestFor(deps, subscriptionOf(t), payload, urgent);
+}
+
+/** Same as webPushRequest for a bare subscription (share visitors have no notification target). */
+export function webPushRequestFor(
+  deps: Pick<Deps, "db" | "now" | "config">,
+  sub: webpush.PushSubscription,
+  payload: PushPayload,
+  urgent: boolean,
+): { url: string; init: RequestInit } {
   const v = vapidKeys(deps);
-  const r = webpush.generateRequestDetails(subscriptionOf(t), JSON.stringify(payload), {
+  const r = webpush.generateRequestDetails(sub, JSON.stringify(payload), {
     vapidDetails: v,
     TTL: 15 * 60,
     urgency: urgent ? "high" : "normal",

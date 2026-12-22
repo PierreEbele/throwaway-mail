@@ -111,7 +111,8 @@ self.addEventListener("notificationclick", (event) => {
         if (code) client.postMessage({ type: "copy-code", code });
         return;
       }
-      const url = code ? `${href.split("#")[0]}#copy-code=${encodeURIComponent(code)}` : href;
+      // A share link keeps its token in the fragment: never replace it.
+      const url = code && !target.hash ? `${href.split("#")[0]}#copy-code=${encodeURIComponent(code)}` : href;
       return self.clients.openWindow(url);
     }),
   );

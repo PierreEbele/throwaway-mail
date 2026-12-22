@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { addDomain, ingest, loginAs, makeTestApp, setupAdmin, simpleEml, type TestApp } from "../helpers.js";
@@ -199,5 +200,55 @@ describe("notification channels", () => {
     now += 130_000;
     await flushNotificationGroups(t.deps);
     expect(titles()).toEqual(["New mail for Shop", "Code 482913", "3 more mails for Shop"]);
+  });
+
+  it("share visitors subscribe to push, choose codes only, and lose it with a new link", async () => {
+    const { t, admin, user, calls, flush, shop, bank } = await setup();
+    await admin.put("/v1/admin/sharing", { enabled: true });
+    const share = (await user.post("/v1/shares", { address_ids: [shop.id, bank.id] })).json.share;
+    const ecdh = crypto.createECDH("prime256v1");
+    ecdh.generateKeys();
+    const sub = (endpoint: string, extra: Record<string, unknown> = {}) =>
+      t.app.request("/shared/push", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-share-token": share.token },
+        body: JSON.stringify({
+          endpoint,
+          keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: crypto.randomBytes(16).toString("base64url") },
+          ...extra,
+        }),
+      });
+    expect((await sub("https://push.example.com/all")).status).toBe(200);
+    expect((await sub("https://push.example.com/codes", { mode: "codes", address_ids: [shop.id] })).status).toBe(200);
+    expect((await sub("https://push.example.com/bad", { address_ids: ["adr_other"] })).status).toBe(400);
+    expect((await user.get("/v1/shares")).json.shares[0].subscribers).toBe(2);
+
+    await mail(t, bank.email);
+    await mail(t, shop.email, "Your code is 482913");
+    await flush();
+    expect(to(calls, "push.example.com/all")).toHaveLength(2);
+    expect(to(calls, "push.example.com/codes")).toHaveLength(1);
+
+    // Quarantined mail is hidden from visitors: no push either.
+    const rule = {
+      name: "hold",
+      match: "all",
+      conditions: [{ type: "subject_contains", value: "Hold" }],
+      actions: [{ type: "quarantine" }],
+    };
+    expect((await user.post("/v1/rules", rule)).status).toBe(201);
+    await mail(t, shop.email, "Your code is 771204", "Hold this");
+    await flush();
+    expect(to(calls, "push.example.com/")).toHaveLength(3);
+
+    const st = await t.app.request("/shared/push/status", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-share-token": share.token },
+      body: JSON.stringify({ endpoint: "https://push.example.com/codes" }),
+    });
+    expect(await st.json()).toEqual({ subscribed: true, mode: "codes", address_ids: [shop.id] });
+
+    await user.patch(`/v1/shares/${share.id}`, { new_link: true });
+    expect((await user.get("/v1/shares")).json.shares[0].subscribers).toBe(0);
   });
 });

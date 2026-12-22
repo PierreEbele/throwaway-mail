@@ -9,6 +9,7 @@ import {
   domains,
   messages,
   shareAddresses,
+  shareSubscriptions,
   shares,
   users,
   type ExtractedItem,
@@ -24,6 +25,11 @@ import { itemsFor, ownedAddress } from "../services/addresses.js";
 import { itemsOut } from "../services/serialize.js";
 import { audit } from "../services/audit.js";
 import { getState, setState } from "../services/state.js";
+import { vapidKeys } from "../services/webpush.js";
+import { OutboundUrlError, checkOutboundUrl } from "../lib/outbound.js";
+
+/** Push subscriptions a share accepts (one per visitor browser). */
+const MAX_SUBSCRIPTIONS = 200;
 
 /** How long an unlocked visitor stays in before typing the password again. */
 export const SHARE_KEY_TTL_MS = 12 * 3600_000;
@@ -62,6 +68,11 @@ function shareOut(d: Deps, s: Share) {
     has_password: !!s.passwordHash,
     expires_at: s.expiresAt,
     created_at: s.createdAt,
+    subscribers: d.db
+      .select({ n: sql<number>`count(*)` })
+      .from(shareSubscriptions)
+      .where(eq(shareSubscriptions.shareId, s.id))
+      .get()!.n,
   };
 }
 
@@ -233,6 +244,8 @@ export function registerShares(r: ApiRouter) {
       if (body.password !== undefined || body.new_link) set.keySecret = randomToken();
       d.db.transaction((tx) => {
         if (Object.keys(set).length) tx.update(shares).set(set).where(eq(shares.id, s.id)).run();
+        // A new link or password ends the visitors' push subscriptions too (their notifications would carry the link).
+        if (body.password !== undefined || body.new_link) tx.delete(shareSubscriptions).where(eq(shareSubscriptions.shareId, s.id)).run();
         if (ids) {
           tx.delete(shareAddresses).where(eq(shareAddresses.shareId, s.id)).run();
           tx.insert(shareAddresses)
@@ -467,4 +480,123 @@ export function registerShares(r: ApiRouter) {
       },
     });
   });
+
+  // --- Visitor push notifications (no account: the browser's push subscription is the only identity) ---------
+  const Sub = z.object({
+    endpoint: z.string().trim().url().max(1000),
+    keys: z.object({ p256dh: z.string().min(16).max(200), auth: z.string().min(8).max(100) }),
+    mode: z.enum(["all", "codes"]).default("all"),
+    address_ids: z.array(z.string()).max(500).nullable().optional(),
+  });
+
+  r.add(
+    {
+      method: "get",
+      path: "/shared/push/key",
+      summary: "Public VAPID key for a visitor's push subscription",
+      tags: ["shares"],
+      auth: "none",
+    },
+    (c) => {
+      visitorShare(c);
+      return c.json({ public_key: vapidKeys(c.get("deps")).publicKey });
+    },
+  );
+
+  r.add(
+    {
+      method: "post",
+      path: "/shared/push",
+      summary: "Tell this browser about new mail in the share (visitor)",
+      description:
+        "mode: all mail or only mail with a code; address_ids: only some of the shared addresses (null: all). Same endpoint again updates the choice.",
+      tags: ["shares"],
+      auth: "none",
+      body: Sub,
+    },
+    async (c, { body }) => {
+      const d = c.get("deps");
+      const s = visitorShare(c);
+      if (!body.endpoint.startsWith("https://")) throw badRequest("endpoint must be an https:// URL");
+      try {
+        await checkOutboundUrl(body.endpoint, { resolve: d.resolve, allowPrivate: false });
+      } catch (e) {
+        if (e instanceof OutboundUrlError) throw badRequest(`endpoint: ${e.message}`);
+        throw e;
+      }
+      const shared = sharedAddressIds(d, s);
+      const only = body.address_ids ? [...new Set(body.address_ids)] : null;
+      if (only && (!only.length || only.some((id) => !shared.includes(id)))) throw badRequest("Choose addresses of this share");
+      const values = {
+        p256dh: body.keys.p256dh,
+        auth: body.keys.auth,
+        mode: body.mode,
+        addressIdsJson: only ? JSON.stringify(only) : null,
+      };
+      const existing = d.db
+        .select({ id: shareSubscriptions.id })
+        .from(shareSubscriptions)
+        .where(and(eq(shareSubscriptions.shareId, s.id), eq(shareSubscriptions.endpoint, body.endpoint)))
+        .get();
+      if (existing) d.db.update(shareSubscriptions).set(values).where(eq(shareSubscriptions.id, existing.id)).run();
+      else {
+        const count = d.db
+          .select({ n: sql<number>`count(*)` })
+          .from(shareSubscriptions)
+          .where(eq(shareSubscriptions.shareId, s.id))
+          .get()!.n;
+        if (count >= MAX_SUBSCRIPTIONS) throw new HttpError(409, "too_many_subscribers", "This share has too many subscribed browsers");
+        d.db
+          .insert(shareSubscriptions)
+          .values({ id: newId("ssb"), shareId: s.id, endpoint: body.endpoint, ...values, createdAt: d.now() })
+          .run();
+      }
+      return c.json({ subscribed: true, mode: body.mode, address_ids: only });
+    },
+  );
+
+  r.add(
+    {
+      method: "post",
+      path: "/shared/push/status",
+      summary: "Is this browser subscribed to the share? (visitor)",
+      tags: ["shares"],
+      auth: "none",
+      body: z.object({ endpoint: z.string().max(1000) }),
+    },
+    (c, { body }) => {
+      const d = c.get("deps");
+      const s = visitorShare(c);
+      const sub = d.db
+        .select()
+        .from(shareSubscriptions)
+        .where(and(eq(shareSubscriptions.shareId, s.id), eq(shareSubscriptions.endpoint, body.endpoint)))
+        .get();
+      return c.json(
+        sub
+          ? { subscribed: true, mode: sub.mode, address_ids: sub.addressIdsJson ? (JSON.parse(sub.addressIdsJson) as string[]) : null }
+          : { subscribed: false },
+      );
+    },
+  );
+
+  r.add(
+    {
+      method: "post",
+      path: "/shared/push/remove",
+      summary: "Stop telling this browser about the share (visitor)",
+      tags: ["shares"],
+      auth: "none",
+      body: z.object({ endpoint: z.string().max(1000) }),
+    },
+    (c, { body }) => {
+      const d = c.get("deps");
+      const s = visitorShare(c);
+      d.db
+        .delete(shareSubscriptions)
+        .where(and(eq(shareSubscriptions.shareId, s.id), eq(shareSubscriptions.endpoint, body.endpoint)))
+        .run();
+      return c.json({ subscribed: false });
+    },
+  );
 }
