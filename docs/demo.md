@@ -9,7 +9,7 @@ abuse it.
   account (an admin, so the admin pages can be visited). Password sign-in, set-up and invites are disabled.
 - **Read-only where it matters**: creating, changing or deleting domains, destinations, users, invites, API keys,
   notification targets, on-the-fly directories, passwords and two-factor settings is refused (`403 demo_mode`), as are
-  admin actions (backups, probes) and one-click unsubscribe (it would call real sites). Addresses, categories, smart
+  admin actions (backups, probes, turning sharing on) and one-click unsubscribe (it would call real sites). Addresses, categories, smart
   folders, mail and the "site rejected it" reports stay editable so the app can be explored.
 - **No forwarding**: no mail is ever forwarded, whatever the address settings say.
 - **Banner**: every page says it is a public demo and when the next reset happens.

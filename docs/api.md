@@ -112,6 +112,8 @@ const { code } = await tm.addresses.waitForCode(addr.id, { since: Date.now(), ti
 | Headers       | `GET/PUT /v1/forwarding/headers` `{allowlist: string[] \| null}`; `GET /v1/messages/:id` returns `raw_headers`                                                                                                                                                                                                         |
 | Sending       | `POST /v1/addresses/:id/send`, `GET /v1/sending`, `POST /v1/sending/passwords`, `DELETE /v1/sending/passwords/:id`                                                                                                                                                                                                     |
 | Notifications | `/v1/notify-targets` (+ `/test`, `/resume`, `GET /:id/deliveries`, `POST /:id/deliveries/:did/resend`)                                                                                                                                                                                                                 |
+| Channels      | `PUT /v1/addresses/:id/notify` and `PUT /v1/categories/:id/notify` `{mode, target_ids}`, `GET/PUT /v1/settings/notifications` (quiet hours)                                                                                                                                                                            |
+| Shares        | `GET/POST /v1/shares`, `PATCH/DELETE /v1/shares/:id`, `PUT /v1/admin/sharing` `{enabled}`; visitors: `/shared/…`                                                                                                                                                                                                       |
 | Account       | `/v1/keys`, `GET /v1/export`, `POST /v1/import`                                                                                                                                                                                                                                                                        |
 | Admin         | `/v1/domains`, `/v1/admin/users` (+ `DELETE /:id/2fa`), `/v1/admin/audit`, `/v1/admin/health`, `/v1/admin/diagnostics`                                                                                                                                                                                                 |
 | Two-factor    | `GET /v1/auth/2fa`, `POST /v1/auth/2fa/setup`, `/enable`, `/disable`, `/recovery-codes`; `POST /v1/auth/login/2fa`                                                                                                                                                                                                     |
@@ -126,7 +128,7 @@ types: `sender` (`op`: `is`/`contains`/`ends_with`, `value`), `sender_domain`, `
 `category`, `has_attachments`, `size_over_kb`, `header_exists` (`name`), `header_equals` (`name`, `value`),
 `auth_failed` (`value`: `any`/`spf`/`dkim`/`dmarc`), `is_newsletter`, `has_code`; each takes `negate: true`. Action
 types: `block`, `quarantine`, `strip_attachments`, `forward_to` (`destination_id`), `set_category` (`category_id`),
-`mark_read`, `block_sender`, `pause_address`, `stop`.
+`mark_read`, `block_sender`, `pause_address`, `notify` (`target_ids`), `stop`.
 
 ```bash
 curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" $TM/v1/rules -d '{
@@ -163,7 +165,8 @@ newest first. `action` is exact, or a prefix when it ends with `.` (`auth.`, `us
 `destination.`). Actions include `auth.login`, `auth.login_failed`, `auth.recovery_code_used`, `user.password_changed`,
 `user.2fa_enabled`, `user.2fa_disabled`, `user.2fa_recovery_regenerated`, `user.2fa_reset`, `user.passkey_added`,
 `user.passkey_removed`, `invite.created`,
-`domain.added`, `domain.deleted`, `destination.created`, `destination.deleted`.
+`domain.added`, `domain.deleted`, `destination.created`, `destination.deleted`, `share.create`, `share.secret_changed`,
+`share.delete`, `sharing.enable`, `sharing.disable`.
 
 ## Live events
 
@@ -192,6 +195,60 @@ The SMTP submission server (see [installation](installation.md#smtp-submission-o
 `GET /v1/sending` returns its settings for mail clients and the user's SMTP passwords; `POST /v1/sending/passwords`
 `{name}` creates one and returns it once (`password`); `DELETE /v1/sending/passwords/:id` revokes it.
 
+## Notification channels
+
+`POST /v1/notify-targets` takes `kind`, `name`, `events` and the service's own fields:
+
+| `kind`             | Fields                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| `ntfy`             | `url` (topic), `token` (optional)                                                           |
+| `gotify`           | `url` (server), `token`                                                                     |
+| `telegram`         | `token` (bot), `chat_id`                                                                    |
+| `pushover`         | `token` (application), `chat_id` (user key)                                                 |
+| `discord`, `slack` | `url` (webhook)                                                                             |
+| `apprise`          | `url` (apprise-api `/notify`), `chat_id` (tags, optional), `token` (service URLs, optional) |
+| `email`            | `url` (recipient address); needs `SMTP_RELAY_URL` or `OUTBOUND_TRANSPORT=cloudflare`        |
+| `webhook`          | `url`; see [Webhooks](#webhooks)                                                            |
+
+Optional, on creation and with `PATCH /v1/notify-targets/:id`:
+
+- `scope`: `{category_ids, address_ids}`, only mail for these (`null`: every address).
+- `codes_only`: drops `message.received`.
+- `group_seconds` (0 to 3600, default 120; 0 turns it off): close `message.received` of one address become one
+  notification. Webhooks are never grouped.
+- `options`: `{priorities: {<event>: "min" | "low" | "default" | "high" | "urgent"}, sound, tags}` (`sound` for
+  Pushover, `tags` for ntfy).
+- `title_template`, `body_template`: text with `{title}`, `{body}`, `{site}`, `{address}`, `{from}`, `{subject}`,
+  `{preview}`, `{code}`, `{link}`, `{event}`, `{count}`. Webhooks ignore them.
+
+`PUT /v1/addresses/:id/notify` and `PUT /v1/categories/:id/notify` choose the channels of an address or of a category's
+addresses: `{"mode":"default"}`, `{"mode":"mute"}` or `{"mode":"only","target_ids":["ntf_…"]}`. The address wins over its
+category, which wins over each channel's `scope`; a rule's `notify` action wins over all three. Webhooks only follow
+their `scope`.
+
+`PUT /v1/settings/notifications` `{"quiet_hours":{"enabled":true,"start":"22:00","end":"07:00","tz":"Europe/Paris"}}`
+holds back everything but `code.received`, `leak.detected` and `system.alert` (webhooks are not affected).
+
+## Shares
+
+An admin turns sharing on with `PUT /v1/admin/sharing` `{"enabled":true}`; until then creating a share answers
+`403 sharing_disabled` and every link answers 404.
+
+```bash
+curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" $TM/v1/shares \
+  -d '{"name":"Family","address_ids":["adr_…"],"password":"a long password","expires_in_days":30}'
+# {"share":{"id":"shr_…","url":"https://mail-app.example.com/s#…","token":"…","has_password":true,…}}
+```
+
+Give either `address_ids` or `category_id`; `password` and `expires_in_days` are optional. `PATCH /v1/shares/:id` changes
+the name, addresses, password (`null` removes it) or expiry, and `{"new_link":true}` replaces the link. A new password or
+link signs every visitor out and ends their notifications.
+
+Visitors use `/shared/…` without an account. `POST /shared/unlock` `{"token","password"}` returns `{key, expires_at}` (12
+hours); the other routes take the token in `X-Share-Token` and the key in `X-Share-Key` (only needed with a password):
+`GET /shared/inbox`, `GET /shared/messages` (`address_id`, `before`, `limit`), `GET /shared/messages/:id`, and
+`/shared/push` for browser notifications. The token is never part of a request URL: in links it is in the fragment.
+
 ## Webhooks
 
 A notification target of kind `webhook` receives a `POST` for each subscribed event. Events are written to an outbox
@@ -199,7 +256,7 @@ first and delivered from there, so nothing is lost while the endpoint is down.
 
 | Type               | When                                                                        | `data`                                                                             |
 | ------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `message.received` | A mail was stored                                                           | `address_id`, `address`, `site`, `message_id`, `from`, `subject`                   |
+| `message.received` | A mail was stored                                                           | `address_id`, `address`, `site`, `message_id`, `from`, `subject`, `preview`        |
 | `code.received`    | A stored mail has a verification code                                       | the same + `code`                                                                  |
 | `message.blocked`  | A mail for an existing address was rejected                                 | `address_id`, `address`, `site`, `from`, `reason`                                  |
 | `leak.detected`    | Mail from a sender that is not the site (`rejected: true` with a site lock) | `address_id`, `address`, `site`, `from`, …                                         |
@@ -213,7 +270,7 @@ first and delivered from there, so nothing is lost while the endpoint is down.
 | `system.alert`     | Failed backup or delivery probe (admins)                                    | depends on the alert                                                               |
 
 `message.blocked` reasons: `address_paused`, `address_archived`, `address_expired`, `sender_blocked`,
-`promotional_blocked`, `sender_not_site`. There is no quarantine, hence no `message.quarantined` event. Forwards done
+`promotional_blocked`, `sender_not_site`. Quarantined mail is stored, so it sends `message.received`. Forwards done
 by the Cloudflare Worker are not reported back to the app, so `forward.failed` only covers IMAP domains.
 
 Body (stable: `id`, `type`, `created_at`, `data`; fields may be added, existing ones keep their meaning):

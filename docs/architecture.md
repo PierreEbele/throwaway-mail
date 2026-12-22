@@ -45,7 +45,7 @@ token stored, valid 48 h) is mailed through the SMTP server of the first active 
 ```
 app/server/            Hono API (Node 22, SQLite via Drizzle)
   routes/              One file per area: addresses, messages, categories, bulk, lifecycle, senders, insights,
-                       newsletters, backup, feeds, notify, smart-folders, directories, stale, domains, admin…
+                       newsletters, backup, feeds, notify, shares, smart-folders, directories, stale, domains, admin…
   services/            Business logic used by routes and jobs
     ingest/            index (pipeline), recipients, forwarding (targets, fallbacks, PGP), transform (strip attachments,
                        header allowlist), effects (notifications, self-destruction), auth

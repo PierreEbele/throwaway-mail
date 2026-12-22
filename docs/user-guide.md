@@ -65,6 +65,7 @@ archive, delete.
 
 - The address page shows the **latest verification code** in large type with a copy button, and the detected
   confirmation links.
+- Opening a message gives it the whole reading pane; `j` / `k` go to the next / previous message and `Esc` goes back.
 - HTML mail is shown in a sandboxed frame; remote images are never loaded.
 - **Trackers**: tracking pixels are removed and tracking parameters (`utm_*`, `fbclid`, `mc_eid`…) stripped from links
   before the mail is stored. The number removed is shown above the mail.
@@ -103,6 +104,27 @@ Per address, **Forward new mail to my mailbox** sends a copy to a verified [dest
   new message from the alias with the sender in Reply-To (Worker `SEND_EMAIL` binding, or SMTP for IMAP domains).
   The message view always shows the full original headers (_Headers_ tab).
 
+## Sharing
+
+Let someone read some of your addresses without an account: a family subscription, a team login... An admin first
+turns sharing on for the server (**Shares → Turn sharing on**); it is off by default, and turning it off stops every
+link without deleting the shares.
+
+- **Create a link** under **Shares**, or with _Share_ in an address's menu or the multi-selection bar. Share some
+  addresses, or a whole category: addresses moved into or out of the category are then shared or unshared.
+- **Password** and **expiry** are optional. Send the password separately from the link; it is only shown once.
+- **Visitors only read**: the mail, its code and its links. Archived and quarantined mail, headers, and your
+  forwarding settings are not shown. They need no account and get no cookie.
+- **Notify me** on the shared page sends the visitor's browser a notification for every mail or only for codes, for
+  all or some of the addresses. The Shares page counts the subscribed browsers.
+- **New link**, **Change password** and **Stop** take effect at once: visitors have to open the share again, and a new
+  link or password also ends their notifications.
+- Ten wrong passwords lock the share's password for a while. Visits are written to the server log with the IP address
+  and browser.
+
+Anyone who has a link without a password can read these addresses, verification codes included: do not share an
+address that protects an important account.
+
 ## Rules
 
 **Rules** (sidebar, _Filtering_) act on every mail that arrives, after the address's own protections (blocked
@@ -122,6 +144,7 @@ A rule is: **When** _all_ (or _any_) of its conditions are true, **then** do its
 | Has a header; a header equals a value                                  | **Block this sender's domain** for the address from now on  |
 | Failed sender checks: SPF, DKIM, DMARC or any (Authentication-Results) | **Pause the address**                                       |
 | Is a newsletter or bulk mail; contains a verification code             | **Stop**: the rules below are ignored for this mail         |
+|                                                                        | **Notify on a channel**, even if the address is muted       |
 
 Every condition can be reversed (_no (the opposite)_). The actions of every matching rule add up until a _Stop_.
 _Test against the last 20 messages_ shows which recent mail the conditions would match, without changing anything.
@@ -213,14 +236,19 @@ _Block everywhere_.
 
 - **Desktop notifications** (Account): while the app is open in a tab, a system notification shows new mail; mail
   with a code shows the code, and clicking copies it.
-- **Push notifications & webhooks** (Account) work with the app closed:
+- **Notification channels** (Account) work with the app closed. _Add a channel_ and pick a service:
   - **This device** (Web Push): _Enable on this device_ asks the browser for permission and registers it; a code
     then shows up as "Code 123456" on the lock screen, and tapping it opens the address. Works in Chrome, Edge and
     Firefox (desktop and Android) and Safari; on iPhone/iPad, add the app to the Home Screen first (iOS 16.4+) and
     enable it from the installed app. A browser that unsubscribes is paused automatically.
   - **ntfy**: full topic URL, optional access token.
-  - **Gotify**: server URL and application token.
+  - **Pushover**: application token and user key.
   - **Telegram**: bot token and chat id.
+  - **Discord**: the channel's webhook URL. **Slack**: an incoming webhook URL.
+  - **Gotify**: server URL and application token.
+  - **Apprise**: the `/notify` URL of an [apprise-api](https://github.com/caronc/apprise-api) server, with a saved
+    configuration (tags optional) or with the service URLs.
+  - **E-mail**: one of your mailboxes. Needs `SMTP_RELAY_URL` or `OUTBOUND_TRANSPORT=cloudflare` on the server.
   - **Webhook**: any URL (n8n, Zapier, Home Assistant...), JSON body signed with HMAC-SHA256 (see
     [API → webhooks](api.md#webhooks)).
 
@@ -228,9 +256,24 @@ _Block everywhere_.
   expire, address burned, address rotated, and for automation also address created / deleted / expired, mail blocked, mail sent from
   an alias and forward failed. _Test_ sends a sample. Private or LAN URLs are reserved to admins.
 
+  Each channel also has its own settings (_Edit_):
+  - **Which addresses**: every address, or only some categories or addresses; _only mail with a verification code_
+    drops the "every mail" notifications.
+  - **Priority** per event, from silent to urgent, translated to the service's own scale; Pushover sound, ntfy tags.
+  - **Title and text** of your own, with variables such as `{site}`, `{code}`, `{from}` or `{subject}`.
+  - **Group close mails**: several mails for one address within the chosen time (2 minutes by default) make one
+    notification. Codes are always sent at once.
+
   Webhooks are queued and retried while the endpoint is down (for about an hour). _Recent deliveries_ shows each
   delivery with its attempts, HTTP status and body; _Resend_ sends one again. After 5 deliveries in a row fail for
   good, the webhook is paused and says so; _Resume_ turns it back on.
+
+- **Per address or category**: the _Notifications_ card of an address, or a category's settings, can mute it or send
+  it to chosen channels only. An address's choice wins over its category's, which wins over what each channel covers.
+  Webhooks ignore these choices.
+- **Rules**: the _Notify on a channel_ action reaches the channel even for a muted address (see [Rules](#rules)).
+- **Quiet hours** (Account): nothing is sent during that time except verification codes, leaks and system alerts.
+  Webhooks keep running. Notifications held back are not sent later.
 
 ## On-the-fly addresses
 
@@ -289,14 +332,14 @@ destinations), filterable by action group, action and user.
 | --------- | -------------------------------------------------- |
 | `n`       | New address                                        |
 | `/`       | Search                                             |
-| `j` / `k` | Next / previous address                            |
+| `j` / `k` | Next / previous address, or message while reading  |
 | `x`       | Select the open address                            |
 | `1`–`9`   | Move the selection (or open address) to category N |
 | `0`       | Remove from its category                           |
 | `p`       | Pin / unpin                                        |
 | `a`       | Archive (restore in the Archived folder)           |
 | `h`       | Hide / show the open category in the Inbox         |
-| `Esc`     | Clear the selection                                |
+| `Esc`     | Clear the selection; close the open message        |
 | `e`       | Archive the open message                           |
 | `Delete`  | Delete the open message                            |
 
