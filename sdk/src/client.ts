@@ -4,7 +4,7 @@ import { Account } from "./resources/account.js";
 import { Addresses } from "./resources/addresses.js";
 import { Categories } from "./resources/categories.js";
 import { Messages } from "./resources/messages.js";
-import { Destinations, Directories, Notifications, SmartFolders } from "./resources/misc.js";
+import { Destinations, Directories, Notifications, Shares, SmartFolders } from "./resources/misc.js";
 import type { ApiEvent } from "./types.js";
 
 export interface ThrowawayMailOptions {
@@ -35,6 +35,7 @@ export class ThrowawayMail {
   readonly directories: Directories;
   readonly destinations: Destinations;
   readonly notifications: Notifications;
+  readonly shares: Shares;
   readonly account: Account;
   private readonly http: HttpClient;
 
@@ -57,6 +58,7 @@ export class ThrowawayMail {
     this.directories = new Directories(this.http);
     this.destinations = new Destinations(this.http);
     this.notifications = new Notifications(this.http);
+    this.shares = new Shares(this.http);
     this.account = new Account(this.http);
   }
 

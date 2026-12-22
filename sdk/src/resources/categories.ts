@@ -1,5 +1,5 @@
 import { compact, seg, type HttpClient, type RequestOptions } from "../http.js";
-import type { Category, CategoryColor } from "../types.js";
+import type { Category, CategoryColor, NotifyChoice } from "../types.js";
 
 export interface CategoryParams {
   name?: string;
@@ -42,6 +42,11 @@ export class Categories {
   /** Addresses in the category become uncategorised. */
   async delete(id: string, opts?: RequestOptions): Promise<void> {
     await this.http.delete(`/v1/categories/${seg(id)}`, opts);
+  }
+
+  /** Chooses the notification channels of the category's addresses. */
+  async setNotify(id: string, choice: NotifyChoice, opts?: RequestOptions): Promise<NotifyChoice> {
+    return (await this.http.put<{ notify: NotifyChoice }>(`/v1/categories/${seg(id)}/notify`, choice, opts)).notify;
   }
 
   async reorder(ids: string[], opts?: RequestOptions): Promise<void> {

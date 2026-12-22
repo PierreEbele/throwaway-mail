@@ -1,6 +1,6 @@
 import { ThrowawayMailError } from "../errors.js";
 import { compact, seg, type HttpClient, type RequestOptions } from "../http.js";
-import type { Address, AddressStats, AddressStatus, CodeResult, MessageSummary } from "../types.js";
+import type { Address, AddressStats, AddressStatus, CodeResult, MessageSummary, NotifyChoice } from "../types.js";
 
 export interface CreateAddressParams {
   /** Site name shown in the UI. Required unless `site` is given. */
@@ -255,6 +255,11 @@ export class Addresses {
 
   stats(id: string, opts?: RequestOptions): Promise<AddressStats> {
     return this.http.get<AddressStats>(`/v1/addresses/${seg(id)}/stats`, undefined, opts);
+  }
+
+  /** Chooses the notification channels of this address (wins over its category's choice). */
+  async setNotify(id: string, choice: NotifyChoice, opts?: RequestOptions): Promise<NotifyChoice> {
+    return (await this.http.put<{ notify: NotifyChoice }>(`/v1/addresses/${seg(id)}/notify`, choice, opts)).notify;
   }
 
   /** Single call to the long-poll endpoint. Resolves `null` when nothing arrived within `wait`. */

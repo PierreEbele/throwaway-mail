@@ -6,7 +6,11 @@ import type {
   Directory,
   NotifyEvent,
   NotifyKind,
+  NotifyOptions,
+  NotifyScope,
   NotifyTarget,
+  QuietHours,
+  Share,
   SmartFolder,
   WebhookDelivery,
 } from "../types.js";
@@ -70,10 +74,32 @@ export interface NotifyTargetParams {
   chatId?: string;
   events?: NotifyEvent[];
   enabled?: boolean;
+  /** Own texts with variables such as `{site}` or `{code}`; null: the built-in text. */
+  titleTemplate?: string | null;
+  bodyTemplate?: string | null;
+  options?: NotifyOptions;
+  /** null: every address. */
+  scope?: NotifyScope | null;
+  codesOnly?: boolean;
+  /** 0 turns grouping off. */
+  groupSeconds?: number;
 }
 
 const notifyBody = (p: NotifyTargetParams) =>
-  compact({ name: p.name, url: p.url, token: p.token, chat_id: p.chatId, events: p.events, enabled: p.enabled });
+  compact({
+    name: p.name,
+    url: p.url,
+    token: p.token,
+    chat_id: p.chatId,
+    events: p.events,
+    enabled: p.enabled,
+    title_template: p.titleTemplate,
+    body_template: p.bodyTemplate,
+    options: p.options,
+    scope: p.scope,
+    codes_only: p.codesOnly,
+    group_seconds: p.groupSeconds,
+  });
 
 export class Notifications {
   constructor(private http: HttpClient) {}
@@ -106,6 +132,46 @@ export class Notifications {
   /** Resumes a webhook paused after repeated failures. */
   async resume(id: string, opts?: RequestOptions): Promise<NotifyTarget> {
     return (await this.http.post<{ target: NotifyTarget }>(`/v1/notify-targets/${seg(id)}/resume`, {}, opts)).target;
+  }
+  async quietHours(opts?: RequestOptions): Promise<QuietHours> {
+    return (await this.http.get<{ quiet_hours: QuietHours }>("/v1/settings/notifications", undefined, opts)).quiet_hours;
+  }
+  /** During quiet hours only codes, leaks and system alerts are sent (webhooks are not affected). */
+  async setQuietHours(q: QuietHours, opts?: RequestOptions): Promise<QuietHours> {
+    return (await this.http.put<{ quiet_hours: QuietHours }>("/v1/settings/notifications", { quiet_hours: q }, opts)).quiet_hours;
+  }
+}
+
+export interface ShareParams {
+  name?: string | null;
+  addressIds?: string[];
+  /** At least 6 characters; null removes it. */
+  password?: string | null;
+  /** null: never expires. */
+  expiresInDays?: number | null;
+}
+
+const shareBody = (p: ShareParams) =>
+  compact({ name: p.name, address_ids: p.addressIds, password: p.password, expires_in_days: p.expiresInDays });
+
+/** Read-only links to addresses. An admin must turn sharing on for the server first. */
+export class Shares {
+  constructor(private http: HttpClient) {}
+  async list(opts?: RequestOptions): Promise<Share[]> {
+    return (await this.http.get<{ shares: Share[] }>("/v1/shares", undefined, opts)).shares;
+  }
+  /** Give either `addressIds` or `categoryId`. */
+  async create(p: ShareParams & { categoryId?: string }, opts?: RequestOptions): Promise<Share> {
+    return (await this.http.post<{ share: Share }>("/v1/shares", { ...shareBody(p), ...compact({ category_id: p.categoryId }) }, opts))
+      .share;
+  }
+  /** `newLink` replaces the link; a new link or password signs every visitor out. */
+  async update(id: string, p: ShareParams & { newLink?: boolean }, opts?: RequestOptions): Promise<Share> {
+    const body = { ...shareBody(p), ...compact({ new_link: p.newLink }) };
+    return (await this.http.patch<{ share: Share }>(`/v1/shares/${seg(id)}`, body, opts)).share;
+  }
+  async delete(id: string, opts?: RequestOptions): Promise<void> {
+    await this.http.delete(`/v1/shares/${seg(id)}`, opts);
   }
 }
 

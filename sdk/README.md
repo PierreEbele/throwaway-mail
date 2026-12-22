@@ -109,12 +109,13 @@ try {
 
 | Namespace       | Methods                                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `categories`    | `list`, `create`, `update`, `delete`, `reorder`                                                                                                                                                                                        |
+| `categories`    | `list`, `create`, `update`, `delete`, `reorder`, `setNotify`                                                                                                                                                                           |
 | `smartFolders`  | `list`, `create`, `delete`                                                                                                                                                                                                             |
 | `directories`   | `list`, `create`, `delete`                                                                                                                                                                                                             |
 | `destinations`  | `list`, `create`, `update` (PGP key), `refresh`, `resendVerification`, `delete`                                                                                                                                                        |
-| `notifications` | `list`, `create`, `update`, `delete`, `test`                                                                                                                                                                                           |
-| `addresses`     | also `get`, `replace`, `senders`, `setFeed`, `stats`                                                                                                                                                                                   |
+| `notifications` | `list`, `create`, `update`, `delete`, `test`, `deliveries`, `resend`, `resume`, `quietHours`, `setQuietHours`                                                                                                                          |
+| `shares`        | `list`, `create`, `update`, `delete` (read-only links, once an admin turned sharing on)                                                                                                                                                |
+| `addresses`     | also `get`, `replace`, `senders`, `setFeed`, `setNotify`, `stats`                                                                                                                                                                      |
 | `account`       | `addressSettings`, `setAddressSettings` (format, default expiry and max mails applied by `addresses.create`), `digest`, `leaks`, `blockLeak`, `staleAddresses`, `cleanupStale`, `panic`, `export`, `import`, `keys.list/create/revoke` |
 
 ## Build

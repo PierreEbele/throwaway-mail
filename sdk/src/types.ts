@@ -33,6 +33,8 @@ export interface Address {
   replies_enabled: boolean;
   /** Single-address responses only: why replies cannot be enabled (null: they can). */
   replies_unavailable?: string | null;
+  /** Notification channels of this address (default: follow its category, then each channel's scope). */
+  notify: NotifyChoice;
   burned: { reason: string; at: number | null } | null;
   leak: { sender: string; at: number | null } | null;
   unread_count: number;
@@ -114,6 +116,8 @@ export interface Category {
   retention_days: number | null;
   position: number;
   created_at: number;
+  /** Notification channels of the category's addresses. */
+  notify: NotifyChoice;
   address_count: number;
   unread_count: number;
 }
@@ -142,13 +146,35 @@ export interface Destination {
   pgp: { fingerprint: string; hide_subject: boolean } | null;
 }
 
-export type NotifyKind = "ntfy" | "gotify" | "telegram" | "webhook" | "webpush";
+export type NotifyKind = "ntfy" | "gotify" | "telegram" | "webhook" | "webpush" | "apprise" | "discord" | "slack" | "pushover" | "email";
+export type NotifyLevel = "min" | "low" | "default" | "high" | "urgent";
+/** `mute`: no notification; `only`: just the channels in `target_ids`. */
+export type NotifyChoice = { mode: "default" | "mute" | "only"; target_ids?: string[] };
+export interface NotifyOptions {
+  priorities?: Partial<Record<NotifyEvent, NotifyLevel>>;
+  /** Pushover sound name. */
+  sound?: string;
+  /** ntfy tags, comma separated. */
+  tags?: string;
+}
+export interface NotifyScope {
+  category_ids?: string[];
+  address_ids?: string[];
+}
+export interface QuietHours {
+  enabled: boolean;
+  /** "HH:MM" in `tz`. */
+  start: string;
+  end: string;
+  tz: string;
+}
 export type NotifyEvent =
   | "message.received"
   | "code.received"
   | "leak.detected"
   | "address.expiring"
   | "address.burned"
+  | "address.rotated"
   | "system.alert"
   | "message.sent"
   | "address.created"
@@ -166,6 +192,15 @@ export interface NotifyTarget {
   has_token: boolean;
   secret: string | null;
   events: NotifyEvent[];
+  title_template: string | null;
+  body_template: string | null;
+  options: NotifyOptions;
+  /** Only mail for these categories or addresses; null: every address. */
+  scope: NotifyScope | null;
+  /** Drops "every mail" (`message.received`). */
+  codes_only: boolean;
+  /** Close mails of one address within this many seconds make one notification (0: off). */
+  group_seconds: number;
   enabled: boolean;
   last_ok_at: number | null;
   last_error: string | null;
@@ -174,6 +209,22 @@ export interface NotifyTarget {
   /** Webhooks: set when paused automatically after repeated failures. */
   paused_at: number | null;
   created_at: number;
+}
+
+/** Read-only link to some addresses or a category, for people without an account. */
+export interface Share {
+  id: string;
+  name: string | null;
+  token: string;
+  url: string;
+  category_id: string | null;
+  /** null when the share follows a category. */
+  address_ids: string[] | null;
+  has_password: boolean;
+  expires_at: number | null;
+  created_at: number;
+  /** Visitor browsers subscribed to notifications. */
+  subscribers: number;
 }
 
 export interface WebhookDelivery {
