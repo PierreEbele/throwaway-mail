@@ -36,6 +36,19 @@ test("share an address with a password; a visitor without an account reads its m
   await visitor.getByText("Your sign-in code").click();
   await expect(visitor.getByText("593201", { exact: true })).toBeVisible();
 
+  // The owner sees who opened the link, then keeps the mail to themselves: codes only from now on.
+  await page.reload();
+  await page.getByRole("button", { name: "1 visit" }).click();
+  const visits = page.getByRole("dialog");
+  await expect(visits.getByText("Wrong password")).toBeVisible();
+  await expect(visits.getByRole("listitem")).toHaveCount(2);
+  await visits.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Show codes only" }).click();
+  await expect(page.getByRole("button", { name: "Show whole mail" })).toBeVisible();
+  await visitor.reload();
+  await expect(visitor.getByText("593201", { exact: true })).toBeVisible();
+  await expect(visitor.getByText("Your sign-in code")).toHaveCount(0);
+
   // Stopping the share closes the link.
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Stop", exact: true }).click();

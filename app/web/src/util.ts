@@ -75,3 +75,24 @@ export function hostOf(url: string | null, opts: { bare?: boolean } = {}) {
 
 /** localStorage flag enabling desktop notifications for new mail. */
 export const NOTIFY_KEY = "notify-new-mail";
+
+/** "Firefox · Android" from a user agent, for people; the raw text when nothing is recognised. */
+export function browserOf(ua: string | null): string {
+  if (!ua) return "?";
+  const browser = [
+    [/Edg/, "Edge"],
+    [/OPR\/|Opera/, "Opera"],
+    [/SamsungBrowser/, "Samsung Internet"],
+    [/Firefox|FxiOS/, "Firefox"],
+    [/Chrome|CriOS/, "Chrome"],
+    [/Safari/, "Safari"],
+  ].find(([re]) => (re as RegExp).test(ua))?.[1];
+  const os = [
+    [/Android/, "Android"],
+    [/iPhone|iPad/, "iOS"],
+    [/Windows/, "Windows"],
+    [/Mac OS X/, "macOS"],
+    [/Linux|CrOS/, "Linux"],
+  ].find(([re]) => (re as RegExp).test(ua))?.[1];
+  return [browser, os].filter(Boolean).join(" · ") || ua.slice(0, 60);
+}

@@ -115,12 +115,17 @@ link without deleting the shares.
 - **Password** and **expiry** are optional. Send the password separately from the link; it is only shown once.
 - **Visitors only read**: the mail, its code and its links. Archived and quarantined mail, headers, and your
   forwarding settings are not shown. They need no account and get no cookie.
+- **Codes only**: visitors get the verification codes with their sender and time, not the mail (no subject, text or
+  links). Can be switched on or off later.
+- **Single use**: for one sign-in. The page shows only mail received after you created the link, and the link closes 15
+  minutes after the first code arrives; mail that comes later is never shown. _Reopen for one code_ uses it again.
+- **Visits**: the Shares page shows who opened each link: date, IP address, browser, and wrong passwords. Kept 90 days
+  (the last 200). Visitors are told so at the bottom of the page.
 - **Notify me** on the shared page sends the visitor's browser a notification for every mail or only for codes, for
   all or some of the addresses. The Shares page counts the subscribed browsers.
 - **New link**, **Change password** and **Stop** take effect at once: visitors have to open the share again, and a new
   link or password also ends their notifications.
-- Ten wrong passwords lock the share's password for a while. Visits are written to the server log with the IP address
-  and browser.
+- Ten wrong passwords lock the share's password for a while. Visits are also written to the server log.
 
 Anyone who has a link without a password can read these addresses, verification codes included: do not share an
 address that protects an important account.

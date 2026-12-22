@@ -212,6 +212,14 @@ export interface NotifyTarget {
 }
 
 /** Read-only link to some addresses or a category, for people without an account. */
+/** One opening of a share link. */
+export interface ShareVisit {
+  id: string;
+  at: number;
+  outcome: "ok" | "wrong_password";
+  ip: string | null;
+  user_agent: string | null;
+}
 export interface Share {
   id: string;
   name: string | null;
@@ -221,6 +229,15 @@ export interface Share {
   /** null when the share follows a category. */
   address_ids: string[] | null;
   has_password: boolean;
+  /** Visitors get the verification codes, not the mail. */
+  codes_only: boolean;
+  /** Shows only mail received since it was set, and closes 15 minutes after the first code. */
+  single_use: boolean;
+  /** When a single-use share got its code. */
+  used_at: number | null;
+  /** When the link stops working (expiry, or the end of a used single-use share). */
+  closes_at: number | null;
+  visits: { count: number; last_at: number | null };
   expires_at: number | null;
   created_at: number;
   /** Visitor browsers subscribed to notifications. */

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx, ApiRouter } from "../lib/http.js";
 import { clientIp } from "../lib/http.js";
@@ -11,6 +11,7 @@ import {
   shareAddresses,
   shareSubscriptions,
   shares,
+  shareVisits,
   users,
   type ExtractedItem,
   type Message,
@@ -24,7 +25,16 @@ import { ownedCategory } from "../services/categories.js";
 import { itemsFor, ownedAddress } from "../services/addresses.js";
 import { itemsOut } from "../services/serialize.js";
 import { audit } from "../services/audit.js";
-import { getState, setState } from "../services/state.js";
+import {
+  recordVisit,
+  shareClosesAt,
+  shareIsLive,
+  SHARING_STATE_KEY,
+  sharingEnabled,
+  visibleTo,
+  visitTotals,
+} from "../services/share-access.js";
+import { setState } from "../services/state.js";
 import { vapidKeys } from "../services/webpush.js";
 import { OutboundUrlError, checkOutboundUrl } from "../lib/outbound.js";
 
@@ -35,13 +45,6 @@ const MAX_SUBSCRIPTIONS = 200;
 export const SHARE_KEY_TTL_MS = 12 * 3600_000;
 const TOKEN_LEN = 32;
 const MAX_ADDRESSES = 500;
-
-const STATE_KEY = "sharing";
-
-/** Instance-wide switch, off by default: an admin turns sharing on. Off, every link answers 404 (shares are kept). */
-export function sharingEnabled(d: Pick<Deps, "db">): boolean {
-  return getState<{ enabled: boolean }>(d, STATE_KEY)?.enabled ?? false;
-}
 
 function requireSharing(d: Deps) {
   if (!sharingEnabled(d)) throw new HttpError(403, "sharing_disabled", "Sharing is turned off on this server");
@@ -66,6 +69,13 @@ function shareOut(d: Deps, s: Share) {
     category_id: s.categoryId,
     address_ids: ids,
     has_password: !!s.passwordHash,
+    codes_only: s.codesOnly,
+    single_use: s.singleUseSince !== null,
+    /** Single-use: when its code arrived. */
+    used_at: s.usedAt,
+    /** When the link stops working: expires_at, or 15 minutes after a single-use share got its code. */
+    closes_at: shareClosesAt(s),
+    visits: visitTotals(d, s.id),
     expires_at: s.expiresAt,
     created_at: s.createdAt,
     subscribers: d.db
@@ -109,8 +119,22 @@ function sharedAddressIds(d: Deps, s: Share): string[] {
 const expiryFrom = (d: Deps, days: number | null | undefined) => (days ? d.now() + days * 86_400_000 : null);
 
 /** The fields a visitor sees: no headers, envelope, forwarding target or rule details of the owner. */
-function visitorSummary(m: Message, items: ExtractedItem[]) {
+function visitorSummary(s: Share, m: Message, items: ExtractedItem[]) {
   const ex = itemsOut(items);
+  // Codes only: who sent it, when, and the code. The subject may say more than the owner wants to share.
+  if (s.codesOnly)
+    return {
+      id: m.id,
+      address_id: m.addressId,
+      from: m.fromAddr,
+      from_name: m.fromName,
+      subject: null,
+      received_at: m.receivedAt,
+      preview: "",
+      code: ex.code?.value ?? null,
+      attachments: [],
+      auth_warning: m.authWarning,
+    };
   return {
     id: m.id,
     address_id: m.addressId,
@@ -157,7 +181,7 @@ export function registerShares(r: ApiRouter) {
     },
     (c, { body }) => {
       const d = c.get("deps");
-      setState(d, STATE_KEY, { enabled: body.enabled });
+      setState(d, SHARING_STATE_KEY, { enabled: body.enabled });
       audit(d, c.get("user")!.id, body.enabled ? "sharing.enable" : "sharing.disable", null);
       return c.json({ enabled: body.enabled });
     },
@@ -179,6 +203,11 @@ export function registerShares(r: ApiRouter) {
           category_id: z.string().optional(),
           password: sharePassword.nullable().optional(),
           expires_in_days: z.number().int().min(1).max(3650).nullable().optional(),
+          codes_only: z.boolean().default(false).describe("Visitors get the verification codes, not the mail"),
+          single_use: z
+            .boolean()
+            .default(false)
+            .describe("Only mail received from now on is shown, and the link closes 15 minutes after the first code"),
         })
         .refine((b) => !!b.address_ids !== !!b.category_id, { message: "Give either address_ids or category_id" }),
     },
@@ -197,6 +226,9 @@ export function registerShares(r: ApiRouter) {
         categoryId: body.category_id ?? null,
         passwordHash: body.password ? await hashPassword(body.password) : null,
         keySecret: randomToken(),
+        codesOnly: body.codes_only,
+        singleUseSince: body.single_use ? d.now() : null,
+        usedAt: null,
         expiresAt: expiryFrom(d, body.expires_in_days),
         createdAt: d.now(),
       };
@@ -225,6 +257,8 @@ export function registerShares(r: ApiRouter) {
         address_ids: z.array(z.string()).min(1).max(MAX_ADDRESSES).optional(),
         password: sharePassword.nullable().optional(),
         expires_in_days: z.number().int().min(1).max(3650).nullable().optional(),
+        codes_only: z.boolean().optional(),
+        single_use: z.boolean().optional().describe("true also reopens a used single-use share, for one more code"),
         new_link: z.boolean().optional(),
       }),
     },
@@ -240,6 +274,11 @@ export function registerShares(r: ApiRouter) {
       if (body.name !== undefined) set.name = body.name || null;
       if (body.expires_in_days !== undefined) set.expiresAt = expiryFrom(d, body.expires_in_days);
       if (body.password !== undefined) set.passwordHash = body.password ? await hashPassword(body.password) : null;
+      if (body.codes_only !== undefined) set.codesOnly = body.codes_only;
+      if (body.single_use !== undefined) {
+        set.singleUseSince = body.single_use ? d.now() : null;
+        set.usedAt = null;
+      }
       if (body.new_link) set.token = randomString(TOKEN_LEN);
       if (body.password !== undefined || body.new_link) set.keySecret = randomToken();
       d.db.transaction((tx) => {
@@ -267,6 +306,30 @@ export function registerShares(r: ApiRouter) {
     return c.json({ ok: true });
   });
 
+  r.add(
+    {
+      method: "get",
+      path: "/v1/shares/:id/visits",
+      summary: "Who opened a share and when, newest first",
+      description: "Kept 90 days, at most the last 200. Reopening the page in the same tab within 12 hours is not a new visit.",
+      tags: ["shares"],
+      auth: "user",
+      query: z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) }),
+    },
+    (c, { query }) => {
+      const d = c.get("deps");
+      const s = ownedShare(d, c.get("user")!.id, c.req.param("id")!);
+      const rows = d.db
+        .select()
+        .from(shareVisits)
+        .where(eq(shareVisits.shareId, s.id))
+        .orderBy(desc(shareVisits.at))
+        .limit(query.limit)
+        .all();
+      return c.json({ visits: rows.map((v) => ({ id: v.id, at: v.at, outcome: v.outcome, ip: v.ip, user_agent: v.userAgent })) });
+    },
+  );
+
   // --- Visitor side (no account, visits logged) ----------------------------------------------------
   // Reads per share, so one visitor cannot flood the server through a leaked link.
   const reads = new RateLimiter(240);
@@ -282,9 +345,11 @@ export function registerShares(r: ApiRouter) {
       .innerJoin(users, eq(users.id, shares.userId))
       .where(and(eq(shares.token, token), eq(users.disabled, false)))
       .get();
-    if (!row || (row.s.expiresAt !== null && row.s.expiresAt <= d.now())) throw notFound("Share");
+    if (!row || !shareIsLive(row.s, d.now())) throw notFound("Share");
     return row.s;
   };
+
+  const visitorOf = (c: Ctx) => ({ ip: clientIp(c), userAgent: c.req.header("user-agent") ?? null });
 
   const keyFor = (s: Share, exp: number) => `${exp}.${hmacHex(s.keySecret, s.id, ".", String(exp))}`;
 
@@ -297,11 +362,12 @@ export function registerShares(r: ApiRouter) {
       c.header("retry-after", String(hit.retryAfter));
       throw new HttpError(429, "rate_limited", `Too many requests, retry in ${hit.retryAfter}s`);
     }
-    if (s.passwordHash) {
-      const key = c.req.header("x-share-key") ?? "";
-      const exp = Number(key.split(".")[0]);
-      if (!Number.isInteger(exp) || exp <= d.now() || !safeEqual(key, keyFor(s, exp)))
-        throw new HttpError(401, "password_required", "This share is protected by a password");
+    const key = c.req.header("x-share-key") ?? "";
+    const exp = Number(key.split(".")[0]);
+    if (!Number.isInteger(exp) || exp <= d.now() || !safeEqual(key, keyFor(s, exp))) {
+      if (s.passwordHash) throw new HttpError(401, "password_required", "This share is protected by a password");
+      // Read straight from the link, without /shared/unlock: still a visit.
+      recordVisit(d, s, visitorOf(c), "ok", true);
     }
     c.header("cache-control", "no-store");
     c.header("x-robots-tag", "noindex, nofollow");
@@ -329,14 +395,11 @@ export function registerShares(r: ApiRouter) {
       }
       const s = liveShare(c, body.token);
       // Which share was opened, by whom: the request log alone has neither (the token is not in the URL).
-      const logOpen = (outcome: string) =>
-        d.logger.info("share open", {
-          share_id: s.id,
-          user_id: s.userId,
-          outcome,
-          ip: clientIp(c),
-          ua: c.req.header("user-agent") ?? null,
-        });
+      const logOpen = (outcome: "ok" | "wrong_password") => {
+        const v = visitorOf(c);
+        d.logger.info("share open", { share_id: s.id, user_id: s.userId, outcome, ip: v.ip, ua: v.userAgent });
+        recordVisit(d, s, v, outcome);
+      };
       const exp = d.now() + SHARE_KEY_TTL_MS;
       if (!s.passwordHash) {
         logOpen("ok");
@@ -388,7 +451,7 @@ export function registerShares(r: ApiRouter) {
           ? d.db
               .select({ id: messages.addressId, n: sql<number>`count(*)` })
               .from(messages)
-              .where(and(inArray(messages.addressId, ids), isNull(messages.archivedAt), isNull(messages.quarantinedAt)))
+              .where(and(inArray(messages.addressId, ids), ...visibleTo(s)))
               .groupBy(messages.addressId)
               .all()
               .map((x) => [x.id, x.n])
@@ -399,7 +462,9 @@ export function registerShares(r: ApiRouter) {
         : null;
       return c.json({
         name: s.name ?? category?.name ?? null,
-        expires_at: s.expiresAt,
+        expires_at: shareClosesAt(s),
+        codes_only: s.codesOnly,
+        single_use: s.singleUseSince !== null,
         addresses: rows
           .sort((x, y) => (y.a.pinned ? 1 : 0) - (x.a.pinned ? 1 : 0))
           .map(({ a, domain }) => ({
@@ -420,10 +485,10 @@ export function registerShares(r: ApiRouter) {
     const m = d.db
       .select()
       .from(messages)
-      .where(and(eq(messages.id, c.req.param("id")!), isNull(messages.archivedAt), isNull(messages.quarantinedAt)))
+      .where(and(eq(messages.id, c.req.param("id")!), ...visibleTo(s)))
       .get();
     if (!m || !sharedAddressIds(d, s).includes(m.addressId)) throw notFound("Message");
-    return m;
+    return { s, m };
   };
 
   r.add(
@@ -449,7 +514,7 @@ export function registerShares(r: ApiRouter) {
         ids = [query.address_id];
       }
       if (!ids.length) return c.json({ messages: [] });
-      const conds = [inArray(messages.addressId, ids), isNull(messages.archivedAt), isNull(messages.quarantinedAt)];
+      const conds = [inArray(messages.addressId, ids), ...visibleTo(s)];
       if (query.before) conds.push(lt(messages.receivedAt, query.before));
       const rows = d.db
         .select()
@@ -462,21 +527,23 @@ export function registerShares(r: ApiRouter) {
         d,
         rows.map((m) => m.id),
       );
-      return c.json({ messages: rows.map((m) => visitorSummary(m, items.get(m.id) ?? [])) });
+      return c.json({ messages: rows.map((m) => visitorSummary(s, m, items.get(m.id) ?? [])) });
     },
   );
 
   r.add({ method: "get", path: "/shared/messages/:id", summary: "One shared message (visitor)", tags: ["shares"], auth: "none" }, (c) => {
     const d = c.get("deps");
-    const m = sharedMessage(c);
+    const { s, m } = sharedMessage(c);
     const items = itemsFor(d, [m.id]).get(m.id) ?? [];
     const ex = itemsOut(items);
     return c.json({
       message: {
-        ...visitorSummary(m, items),
-        text: m.text,
-        html: m.html,
-        extracted: { code: ex.code, alternatives: ex.alternatives, links: ex.links.map((l) => ({ url: l.url, label: l.label })) },
+        ...visitorSummary(s, m, items),
+        text: s.codesOnly ? null : m.text,
+        html: s.codesOnly ? null : m.html,
+        extracted: s.codesOnly
+          ? { code: ex.code && { value: ex.code.value }, alternatives: [], links: [] }
+          : { code: ex.code, alternatives: ex.alternatives, links: ex.links.map((l) => ({ url: l.url, label: l.label })) },
       },
     });
   });

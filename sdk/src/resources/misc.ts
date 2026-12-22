@@ -11,6 +11,7 @@ import type {
   NotifyTarget,
   QuietHours,
   Share,
+  ShareVisit,
   SmartFolder,
   WebhookDelivery,
 } from "../types.js";
@@ -149,10 +150,21 @@ export interface ShareParams {
   password?: string | null;
   /** null: never expires. */
   expiresInDays?: number | null;
+  /** Visitors get the verification codes, not the mail. */
+  codesOnly?: boolean;
+  /** Only mail received from now on, closed 15 minutes after the first code. `true` on a used share reopens it. */
+  singleUse?: boolean;
 }
 
 const shareBody = (p: ShareParams) =>
-  compact({ name: p.name, address_ids: p.addressIds, password: p.password, expires_in_days: p.expiresInDays });
+  compact({
+    name: p.name,
+    address_ids: p.addressIds,
+    password: p.password,
+    expires_in_days: p.expiresInDays,
+    codes_only: p.codesOnly,
+    single_use: p.singleUse,
+  });
 
 /** Read-only links to addresses. An admin must turn sharing on for the server first. */
 export class Shares {
@@ -172,6 +184,10 @@ export class Shares {
   }
   async delete(id: string, opts?: RequestOptions): Promise<void> {
     await this.http.delete(`/v1/shares/${seg(id)}`, opts);
+  }
+  /** Who opened the link and when, newest first. */
+  async visits(id: string, p: { limit?: number } = {}, opts?: RequestOptions): Promise<ShareVisit[]> {
+    return (await this.http.get<{ visits: ShareVisit[] }>(`/v1/shares/${seg(id)}/visits`, { limit: p.limit }, opts)).visits;
   }
 }
 

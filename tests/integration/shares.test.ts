@@ -202,4 +202,79 @@ describe("shares", () => {
     expect((await visit(t, "GET", "/shared/inbox", { token: "malformed" })).status).toBe(404);
     expect((await visit(t, "GET", "/shared/inbox")).status).toBe(404);
   });
+
+  it("keeps the visits for the owner: openings, wrong passwords, and reads without unlocking (once per browser)", async () => {
+    const { t, user, a } = await setup();
+    const locked = (await user.post("/v1/shares", { address_ids: [a.id], password: "correct horse" })).json.share;
+    expect(locked.visits).toEqual({ count: 0, last_at: null });
+    await unlock(t, locked.token); // asked for the password: not a visit yet
+    await unlock(t, locked.token, "nope nope");
+    const key = (await unlock(t, locked.token, "correct horse")).json.key;
+    await visit(t, "GET", "/shared/inbox", { token: locked.token, key });
+    const visits = (await user.get(`/v1/shares/${locked.id}/visits`)).json.visits;
+    expect(visits.map((v: any) => v.outcome).sort()).toEqual(["ok", "wrong_password"]);
+    const listed = (await user.get("/v1/shares")).json.shares[0];
+    expect(listed.visits.count).toBe(1);
+    expect(listed.visits.last_at).toBeGreaterThan(0);
+
+    // A link without a password can be read directly: seen too, once.
+    const open = (await user.post("/v1/shares", { address_ids: [a.id] })).json.share;
+    for (let i = 0; i < 3; i++) await visit(t, "GET", "/shared/inbox", { token: open.token });
+    expect((await user.get(`/v1/shares/${open.id}/visits`)).json.visits).toHaveLength(1);
+
+    // Only the owner reads them.
+    expect((await loginAs(t, "other@example.org").get(`/v1/shares/${open.id}/visits`)).status).toBe(404);
+  });
+
+  it("codes only: visitors get the code, never the mail", async () => {
+    const { t, user, a, b } = await setup();
+    const share = (await user.post("/v1/shares", { address_ids: [a.id, b.id], codes_only: true })).json.share;
+    expect(share.codes_only).toBe(true);
+    const inbox = (await visit(t, "GET", "/shared/inbox", { token: share.token })).json;
+    expect(inbox.codes_only).toBe(true);
+    expect(inbox.addresses.find((x: any) => x.id === b.id).message_count).toBe(0);
+    const list = (await visit(t, "GET", "/shared/messages", { token: share.token })).json.messages;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ code: "482913", subject: null, preview: "", attachments: [] });
+    const one = (await visit(t, "GET", `/shared/messages/${list[0].id}`, { token: share.token })).json.message;
+    expect(one).toMatchObject({ text: null, html: null, extracted: { code: { value: "482913" }, alternatives: [], links: [] } });
+    expect(JSON.stringify([list, one])).not.toMatch(/Your code|verification code is/);
+    // Mail without a code cannot be reached, even by id.
+    const welcome = t.deps.db.select().from(messages).where(eq(messages.subject, "Welcome")).get()!;
+    expect((await visit(t, "GET", `/shared/messages/${welcome.id}`, { token: share.token })).status).toBe(404);
+
+    await user.patch(`/v1/shares/${share.id}`, { codes_only: false });
+    expect((await visit(t, "GET", "/shared/messages", { token: share.token })).json.messages).toHaveLength(2);
+  });
+
+  it("single use: only new mail, then closes 15 minutes after the first code", async () => {
+    const { t, user, a } = await setup();
+    let now = Date.now() + 60_000;
+    t.deps.now = () => now;
+    const share = (await user.post("/v1/shares", { address_ids: [a.id], single_use: true })).json.share;
+    expect(share).toMatchObject({ single_use: true, used_at: null, closes_at: null });
+    const subjects = async () =>
+      (await visit(t, "GET", "/shared/messages", { token: share.token })).json.messages?.map((m: any) => m.subject) ?? "closed";
+    // The code received before the share is not shown.
+    expect(await subjects()).toEqual([]);
+    now += 1000;
+    await ingest(t, a.email, simpleEml({ subject: "Hello", text: "Hello there" }));
+    expect(await subjects()).toEqual(["Hello"]);
+    now += 1000;
+    await ingest(t, a.email, simpleEml({ subject: "Sign in", text: "Your verification code is 771204" }));
+    const usedAt = now;
+    now += 1000;
+    await ingest(t, a.email, simpleEml({ subject: "Second", text: "Your verification code is 118833" }));
+    expect(await subjects()).toEqual(["Sign in", "Hello"]);
+    const used = (await user.get("/v1/shares")).json.shares[0];
+    expect(used).toMatchObject({ used_at: usedAt, closes_at: usedAt + 15 * 60_000 });
+    now = usedAt + 15 * 60_000;
+    expect(await subjects()).toBe("closed");
+    expect((await unlock(t, share.token)).status).toBe(404);
+
+    // Reopened for one more code: a fresh window.
+    const again = (await user.patch(`/v1/shares/${share.id}`, { single_use: true })).json.share;
+    expect(again.used_at).toBeNull();
+    expect(await subjects()).toEqual([]);
+  });
 });

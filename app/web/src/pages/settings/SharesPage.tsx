@@ -2,11 +2,11 @@ import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, patch, post, put } from "../../api";
-import type { Address, Category, Share } from "../../types";
-import { CopyButton, EmptyState, ErrorText, PageHeader, Spinner, confirmAction, useToast } from "../../components/ui";
+import type { Address, Category, Share, ShareVisit } from "../../types";
+import { CopyButton, EmptyState, ErrorText, Modal, PageHeader, Spinner, confirmAction, useToast } from "../../components/ui";
 import { invalidate, useShares } from "../../queries";
 import { useAuth } from "../../auth";
-import { fullDate } from "../../util";
+import { browserOf, fullDate } from "../../util";
 import { useT } from "../../i18n";
 
 const PW_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -28,6 +28,9 @@ export function SharesPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [expiryDays, setExpiryDays] = useState("");
+  const [codesOnly, setCodesOnly] = useState(false);
+  const [singleUse, setSingleUse] = useState(false);
+  const [visitsOf, setVisitsOf] = useState<Share | null>(null);
   const [filter, setFilter] = useState("");
   const [created, setCreated] = useState<{ share: Share; password: string } | null>(null);
 
@@ -62,6 +65,8 @@ export function SharesPage() {
         ...(kind === "category" ? { category_id: categoryId } : { address_ids: [...picked] }),
         password: password || null,
         expires_in_days: expiryDays ? Number(expiryDays) : null,
+        codes_only: codesOnly,
+        single_use: singleUse,
       }),
     onSuccess: (r) => {
       setCreated({ share: r.share, password });
@@ -69,6 +74,8 @@ export function SharesPage() {
       setPassword("");
       setPicked(new Set());
       setExpiryDays("");
+      setCodesOnly(false);
+      setSingleUse(false);
       refresh();
     },
   });
@@ -247,6 +254,23 @@ export function SharesPage() {
             </div>
           )}
 
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            {(
+              [
+                [codesOnly, setCodesOnly, t.codesOnly, t.codesOnlyHelp],
+                [singleUse, setSingleUse, t.singleUse, t.singleUseHelp],
+              ] as const
+            ).map(([checked, set, title, help]) => (
+              <label key={title} className="flex items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => set(e.target.checked)} />
+                <span>
+                  <span className="font-medium">{title}</span>
+                  <span className="block text-xs text-zinc-500">{help}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+
           <ErrorText error={create.error} />
           <button className="btn-primary" disabled={create.isPending || !canCreate || (password.length > 0 && password.length < 6)}>
             {t.create}
@@ -298,7 +322,7 @@ export function SharesPage() {
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {list.data.map((s) => {
-                const expired = s.expires_at !== null && s.expires_at < Date.now();
+                const expired = s.closes_at !== null && s.closes_at < Date.now();
                 return (
                   <tr key={s.id} className={expired ? "opacity-50" : ""}>
                     <td data-label={t.colName} className="px-4 py-2">
@@ -313,17 +337,47 @@ export function SharesPage() {
                           {t.addresses(s.address_ids?.length ?? 0)}
                         </span>
                       )}
+                      {s.codes_only && <span className="block text-xs text-zinc-500">{t.codesOnly}</span>}
                     </td>
                     <td data-label={t.colAccess} className="px-4 py-2">
                       {s.has_password ? t.withPassword : t.linkOnly}
                       {s.subscribers > 0 && <span className="block text-xs text-zinc-500">{tch.subscribers(s.subscribers)}</span>}
+                      <button className="block text-xs text-zinc-500 underline" onClick={() => setVisitsOf(s)}>
+                        {t.visits(s.visits.count)}
+                      </button>
                     </td>
                     <td data-label={t.colExpires} className="px-4 py-2">
                       {s.expires_at ? <span className={expired ? "text-red-600" : ""}>{fullDate(s.expires_at)}</span> : t.never}
+                      {s.single_use && (
+                        <span className="block text-xs text-zinc-500">
+                          {s.used_at ? t.singleUseDone(fullDate(s.used_at)) : t.singleUseWaiting}
+                        </span>
+                      )}
                     </td>
                     <td data-label="" className="px-4 py-2">
                       <div className="flex flex-wrap justify-end gap-1">
                         <CopyButton text={s.url} label={t.copyLink} className="btn-ghost" />
+                        {s.used_at && (
+                          <button
+                            className="btn-ghost"
+                            onClick={() => update.mutate({ id: s.id, body: { single_use: true }, done: t.reopened })}
+                          >
+                            {t.reopen}
+                          </button>
+                        )}
+                        <button
+                          className="btn-ghost"
+                          onClick={() =>
+                            (!s.codes_only || confirmAction(t.confirmWholeMail)) &&
+                            update.mutate({
+                              id: s.id,
+                              body: { codes_only: !s.codes_only },
+                              done: s.codes_only ? t.nowWholeMail : t.nowCodesOnly,
+                            })
+                          }
+                        >
+                          {s.codes_only ? t.showWholeMail : t.showCodesOnly}
+                        </button>
                         <button className="btn-ghost" onClick={() => changePassword(s)}>
                           {s.has_password ? t.changePassword : t.setPassword}
                         </button>
@@ -350,6 +404,40 @@ export function SharesPage() {
           </table>
         </div>
       )}
+      <Modal open={!!visitsOf} onClose={() => setVisitsOf(null)} title={visitsOf ? `${t.visitsTitle} · ${label(visitsOf)}` : ""}>
+        {visitsOf && <Visits share={visitsOf} />}
+      </Modal>
     </>
+  );
+}
+
+/** Who opened the link and when. */
+function Visits({ share }: { share: Share }) {
+  const t = useT().shares.manage;
+  const q = useQuery({
+    queryKey: ["shares", "visits", share.id],
+    queryFn: () => get<{ visits: ShareVisit[] }>(`/v1/shares/${share.id}/visits`).then((r) => r.visits),
+    staleTime: 0,
+  });
+  return (
+    <div className="space-y-3 text-sm">
+      {q.isLoading && <Spinner />}
+      <ErrorText error={q.error} />
+      {q.data?.length === 0 && <p className="text-zinc-500">{t.visitsEmpty}</p>}
+      {!!q.data?.length && (
+        <ul className="max-h-80 divide-y divide-zinc-200 overflow-auto dark:divide-zinc-800">
+          {q.data.map((v) => (
+            <li key={v.id} className="flex flex-wrap items-baseline gap-x-3 py-2">
+              <span>{fullDate(v.at)}</span>
+              {v.outcome === "wrong_password" && <span className="text-xs text-red-600">{t.wrongPassword}</span>}
+              <span className="ml-auto text-right text-xs text-zinc-500" title={v.user_agent ?? undefined}>
+                {browserOf(v.user_agent)} · <span className="font-mono">{v.ip ?? "?"}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-zinc-500">{t.visitsHelp}</p>
+    </div>
   );
 }

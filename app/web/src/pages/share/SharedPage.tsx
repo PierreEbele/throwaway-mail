@@ -42,6 +42,8 @@ interface SharedMessage extends SharedSummary {
 interface Inbox {
   name: string | null;
   expires_at: number | null;
+  codes_only: boolean;
+  single_use: boolean;
   addresses: SharedAddress[];
 }
 
@@ -257,6 +259,16 @@ function OpenShare({
     load().catch(onFail);
   }, [load, onFail]);
 
+  // Someone is waiting for a code here: look for it without a click, while the page is on screen.
+  const live = inbox.codes_only || inbox.single_use;
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") load().catch((e) => e instanceof ShareError && e.status < 429 && onFail(e));
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [live, load, onFail]);
+
   const title = inbox.name ?? (inbox.addresses.length === 1 ? inbox.addresses[0]!.email : t.title);
 
   if (openId)
@@ -268,8 +280,9 @@ function OpenShare({
         <div className="w-full min-w-0 sm:w-auto sm:flex-1">
           <h1 className="text-xl font-semibold break-words">{title}</h1>
           {inbox.expires_at && <p className="text-xs text-zinc-500">{t.expires(fullDate(inbox.expires_at))}</p>}
+          {inbox.single_use && <p className="text-xs text-zinc-500">{t.singleUse}</p>}
         </div>
-        <VisitorPush token={token} shareKey={shareKey} addresses={inbox.addresses} />
+        <VisitorPush token={token} shareKey={shareKey} addresses={inbox.addresses} codesOnly={inbox.codes_only} />
         <button className="btn-ghost" onClick={() => load().catch(onFail)}>
           {t.refresh}
         </button>
@@ -304,8 +317,26 @@ function OpenShare({
       )}
 
       {list === null && inbox.addresses.length > 0 && <Spinner />}
-      {list?.length === 0 && <p className="card p-6 text-center text-sm text-zinc-500">{t.empty}</p>}
-      {!!list?.length && (
+      {list?.length === 0 && <p className="card p-6 text-center text-sm text-zinc-500">{live ? t.waiting : t.empty}</p>}
+      {!!list?.length && inbox.codes_only && (
+        <ul className="card divide-y divide-zinc-200 dark:divide-zinc-800">
+          {list.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{m.from_name || m.from}</p>
+                <p className="truncate text-xs text-zinc-500" title={fullDate(m.received_at)}>
+                  {!addressId && inbox.addresses.length > 1 && <>{byId.get(m.address_id)?.site_name} · </>}
+                  {timeAgo(m.received_at)}
+                </p>
+                {m.auth_warning && <p className="text-xs text-amber-700 dark:text-amber-400">{t.warning}</p>}
+              </div>
+              <span className="font-mono text-2xl tracking-wider">{m.code}</span>
+              <CopyButton text={m.code ?? ""} className="btn-primary" />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!list?.length && !inbox.codes_only && (
         <ul className="card divide-y divide-zinc-200 dark:divide-zinc-800">
           {list.map((m) => (
             <li key={m.id}>
@@ -494,7 +525,17 @@ async function browserSubscription(create: boolean, publicKey?: string): Promise
 type PushState = { subscribed: boolean; mode?: "all" | "codes"; address_ids?: string[] | null };
 
 /** "Notify me": Web Push for this share, every mail or only codes, all or some shared addresses. No account. */
-function VisitorPush({ token, shareKey, addresses }: { token: string; shareKey: string; addresses: SharedAddress[] }) {
+function VisitorPush({
+  token,
+  shareKey,
+  addresses,
+  codesOnly,
+}: {
+  token: string;
+  shareKey: string;
+  addresses: SharedAddress[];
+  codesOnly: boolean;
+}) {
   const t = useT().channels;
   const toast = useToast();
   const [state, setState] = useState<PushState>({ subscribed: false });
@@ -568,7 +609,7 @@ function VisitorPush({ token, shareKey, addresses }: { token: string; shareKey: 
       <Modal open={open} onClose={() => setOpen(false)} title={t.visitNotifyTitle}>
         <div className="space-y-4 text-sm">
           <p className="text-zinc-600 dark:text-zinc-400">{t.visitNotifyHelp}</p>
-          <fieldset className="space-y-1">
+          <fieldset className="space-y-1" hidden={codesOnly}>
             {(["all", "codes"] as const).map((m) => (
               <label key={m} className="flex items-center gap-2">
                 <input type="radio" name="visit-mode" checked={mode === m} onChange={() => setMode(m)} />

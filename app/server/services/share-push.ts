@@ -1,13 +1,10 @@
-import { and, eq, isNull, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Deps } from "../context.js";
-import { shareAddresses, shareSubscriptions, shares, users, type Address } from "../db/schema.js";
+import { shareSubscriptions, type Address } from "../db/schema.js";
 import { safeFetchNoRedirect } from "../lib/outbound.js";
 import { parseList } from "../lib/senders.js";
-import { getState } from "./state.js";
+import { shareIsLive, sharesCovering, sharingEnabled } from "./share-access.js";
 import { webPushRequestFor } from "./webpush.js";
-
-/** Same switch as routes/shares.ts (kept here to avoid an import cycle). */
-const sharingOn = (deps: Pick<Deps, "db">) => getState<{ enabled: boolean }>(deps, "sharing")?.enabled ?? false;
 
 /**
  * Web Push to the visitors of every live share that includes this address and asked to be told (all mail, or only
@@ -17,36 +14,23 @@ const sharingOn = (deps: Pick<Deps, "db">) => getState<{ enabled: boolean }>(dep
 export async function notifyShareVisitors(
   deps: Deps,
   address: Address,
-  m: { subject: string | null; from: string | null; code: string | null },
+  m: { subject: string | null; from: string | null; code: string | null; at: number },
 ): Promise<void> {
-  if (!sharingOn(deps) || address.isUnassigned) return;
+  if (!sharingEnabled(deps) || address.isUnassigned) return;
   const now = deps.now();
-  const list = deps.db
-    .selectDistinct({ s: shares })
-    .from(shares)
-    .innerJoin(users, eq(users.id, shares.userId))
-    .leftJoin(shareAddresses, eq(shareAddresses.shareId, shares.id))
-    .where(
-      and(
-        eq(shares.userId, address.userId),
-        eq(users.disabled, false),
-        or(eq(shareAddresses.addressId, address.id), address.categoryId ? eq(shares.categoryId, address.categoryId) : isNull(shares.id)),
-      ),
-    )
-    .all()
-    .map((r) => r.s)
-    .filter((s) => s.expiresAt === null || s.expiresAt > now);
+  // A single-use share tells about mail up to its code, not about what comes after.
+  const list = sharesCovering(deps, address).filter((s) => shareIsLive(s, now) && (s.usedAt === null || m.at <= s.usedAt));
   const base = deps.config.APP_URL.replace(/\/$/, "");
   const jobs: Promise<void>[] = [];
   for (const s of list) {
     const subs = deps.db.select().from(shareSubscriptions).where(eq(shareSubscriptions.shareId, s.id)).all();
     for (const sub of subs) {
-      if (sub.mode === "codes" && !m.code) continue;
+      if ((sub.mode === "codes" || s.codesOnly) && !m.code) continue;
       const only = parseList(sub.addressIdsJson);
       if (sub.addressIdsJson && !only.includes(address.id)) continue;
       const payload = {
         title: m.code ? `Code ${m.code} · ${address.siteName}` : `New mail · ${address.siteName}`,
-        body: `${m.from ?? "?"}: ${m.subject ?? "(no subject)"}`,
+        body: s.codesOnly ? (m.from ?? "?") : `${m.from ?? "?"}: ${m.subject ?? "(no subject)"}`,
         url: `${base}/s#${s.token}`,
         tag: `share-${s.id}`,
         ...(m.code

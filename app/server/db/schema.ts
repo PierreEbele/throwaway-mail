@@ -773,10 +773,33 @@ export const shares = sqliteTable(
     passwordHash: text("password_hash"),
     /** Signs visitor keys; replaced with the password or the link, which signs every visitor out. */
     keySecret: text("key_secret").notNull(),
+    /** Visitors only get the verification codes (sender and time), never the mail itself. */
+    codesOnly: integer("codes_only", { mode: "boolean" }).notNull().default(false),
+    /** Single-use share: only mail received from this time on is shown. Null: an ordinary share. */
+    singleUseSince: integer("single_use_since"),
+    /** When a single-use share got its code: later mail is not shown and the link closes shortly after. */
+    usedAt: integer("used_at"),
     expiresAt: integer("expires_at"),
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("shares_user_idx").on(t.userId)],
+);
+
+/** Openings of a share link, for its owner (kept 90 days, the last 200 per share). */
+export const shareVisits = sqliteTable(
+  "share_visits",
+  {
+    id: text("id").primaryKey(),
+    shareId: text("share_id")
+      .notNull()
+      .references(() => shares.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    /** "ok" | "wrong_password" */
+    outcome: text("outcome", { enum: ["ok", "wrong_password"] }).notNull(),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+  },
+  (t) => [index("share_visits_share_at_idx").on(t.shareId, t.at)],
 );
 
 export const shareAddresses = sqliteTable(

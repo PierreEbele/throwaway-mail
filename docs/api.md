@@ -113,7 +113,7 @@ const { code } = await tm.addresses.waitForCode(addr.id, { since: Date.now(), ti
 | Sending       | `POST /v1/addresses/:id/send`, `GET /v1/sending`, `POST /v1/sending/passwords`, `DELETE /v1/sending/passwords/:id`                                                                                                                                                                                                     |
 | Notifications | `/v1/notify-targets` (+ `/test`, `/resume`, `GET /:id/deliveries`, `POST /:id/deliveries/:did/resend`)                                                                                                                                                                                                                 |
 | Channels      | `PUT /v1/addresses/:id/notify` and `PUT /v1/categories/:id/notify` `{mode, target_ids}`, `GET/PUT /v1/settings/notifications` (quiet hours)                                                                                                                                                                            |
-| Shares        | `GET/POST /v1/shares`, `PATCH/DELETE /v1/shares/:id`, `PUT /v1/admin/sharing` `{enabled}`; visitors: `/shared/…`                                                                                                                                                                                                       |
+| Shares        | `GET/POST /v1/shares`, `PATCH/DELETE /v1/shares/:id`, `GET /v1/shares/:id/visits`, `PUT /v1/admin/sharing` `{enabled}`; visitors: `/shared/…`                                                                                                                                                                          |
 | Account       | `/v1/keys`, `GET /v1/export`, `POST /v1/import`                                                                                                                                                                                                                                                                        |
 | Admin         | `/v1/domains`, `/v1/admin/users` (+ `DELETE /:id/2fa`), `/v1/admin/audit`, `/v1/admin/health`, `/v1/admin/diagnostics`                                                                                                                                                                                                 |
 | Two-factor    | `GET /v1/auth/2fa`, `POST /v1/auth/2fa/setup`, `/enable`, `/disable`, `/recovery-codes`; `POST /v1/auth/login/2fa`                                                                                                                                                                                                     |
@@ -240,7 +240,12 @@ curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" $TM/
 # {"share":{"id":"shr_…","url":"https://mail-app.example.com/s#…","token":"…","has_password":true,…}}
 ```
 
-Give either `address_ids` or `category_id`; `password` and `expires_in_days` are optional. `PATCH /v1/shares/:id` changes
+Give either `address_ids` or `category_id`; `password` and `expires_in_days` are optional. `"codes_only":true` gives
+visitors the codes without the mail. `"single_use":true` shows only mail received from now on and closes the link 15 minutes
+after the first code (`used_at`, `closes_at`); sending it again with `PATCH` reopens the share for one more code.
+`GET /v1/shares/:id/visits` lists who opened the link (`at`, `outcome`: `ok` or `wrong_password`, `ip`, `user_agent`).
+
+`PATCH /v1/shares/:id` changes
 the name, addresses, password (`null` removes it) or expiry, and `{"new_link":true}` replaces the link. A new password or
 link signs every visitor out and ends their notifications.
 

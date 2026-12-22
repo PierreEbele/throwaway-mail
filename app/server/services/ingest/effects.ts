@@ -4,6 +4,7 @@ import { addresses, leakEvents, messages, type Address } from "../../db/schema.j
 import { newId } from "../../lib/crypto.js";
 import { baseDomain, senderDomain } from "../../lib/senders.js";
 import { notify } from "../notify.js";
+import { useUpShares } from "../share-access.js";
 import { notifyShareVisitors } from "../share-push.js";
 
 type Db = Pick<Deps["db"], "insert" | "update">;
@@ -67,7 +68,10 @@ export function afterStore(deps: Deps, m: StoredMail): void {
       { force: m.notifyTargets },
     ),
   ];
-  if (!m.quarantined) pushes.push(notifyShareVisitors(deps, address, { subject: m.subject, from: m.from, code: m.code }));
+  if (!m.quarantined) {
+    if (m.code) useUpShares(deps, address, m.at);
+    pushes.push(notifyShareVisitors(deps, address, { subject: m.subject, from: m.from, code: m.code, at: m.at }));
+  }
   if (m.code) {
     pushes.push(
       notify(deps, address.userId, {
