@@ -45,6 +45,7 @@ import { registerRules } from "./routes/rules.js";
 import { registerForwarding } from "./routes/forwarding.js";
 import { registerQuarantine } from "./routes/quarantine.js";
 import { registerDeliveries } from "./routes/deliveries.js";
+import { registerShares } from "./routes/shares.js";
 import { metrics, renderPrometheus } from "./services/metrics.js";
 import { demoBlocks } from "./services/demo.js";
 import { healthGauges } from "./routes/admin.js";
@@ -79,7 +80,17 @@ export function createApp(deps: Deps) {
     metrics.http.inc({ status: `${String(c.res.status)[0]}xx` });
     const p = c.req.path;
     if (p !== "/healthz" && !p.startsWith("/assets/")) {
-      log.info("request", { id: c.get("requestId"), method: c.req.method, path: p, status: c.res.status, ms, ip: clientIp(c) });
+      // Share visitors have no account: their user agent is logged with the IP to tell them apart.
+      const shareVisit = p.startsWith("/shared/") || p === "/s";
+      log.info("request", {
+        id: c.get("requestId"),
+        method: c.req.method,
+        path: p,
+        status: c.res.status,
+        ms,
+        ip: clientIp(c),
+        ...(shareVisit ? { ua: c.req.header("user-agent") ?? null } : {}),
+      });
     }
   });
 
@@ -170,6 +181,7 @@ export function createApp(deps: Deps) {
   registerRules(api);
   registerQuarantine(api);
   registerDeliveries(api);
+  registerShares(api);
   registerAdmin(api);
   if (deps.config.localLoginEnabled) registerInvites(api);
   // Site logo: an image, so outside the JSON router

@@ -1,5 +1,6 @@
 import type { Category } from "../../types";
 import { useT } from "../../i18n";
+import { useShares } from "../../queries";
 
 export function SelectionBar({
   count,
@@ -15,6 +16,7 @@ export function SelectionBar({
   onAction: (action: string, extra?: Record<string, unknown>) => void;
 }) {
   const t = useT().mailbox;
+  const sharing = useShares().data?.enabled ?? false;
   const btn = "rounded px-2 py-1 hover:bg-blue-100 dark:hover:bg-blue-900/50";
   return (
     <div
@@ -54,6 +56,11 @@ export function SelectionBar({
       <button className={btn} onClick={() => onAction(archived ? "unarchive" : "archive")}>
         {archived ? t.restore : t.archive}
       </button>
+      {sharing && (
+        <button className={btn} onClick={() => onAction("share")}>
+          {t.share}
+        </button>
+      )}
       <button className={`${btn} text-red-700 dark:text-red-300`} onClick={() => onAction("delete")}>
         {t.delete}
       </button>

@@ -67,6 +67,17 @@ export interface Address {
   site_rejected?: boolean;
 }
 export type CategoryColor = "zinc" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "indigo" | "violet" | "pink";
+export interface Share {
+  id: string;
+  name: string | null;
+  token: string;
+  url: string;
+  category_id: string | null;
+  address_ids: string[] | null;
+  has_password: boolean;
+  expires_at: number | null;
+  created_at: number;
+}
 export interface Category {
   id: string;
   name: string;

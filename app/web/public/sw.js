@@ -29,7 +29,9 @@ const isShellAsset = (url) =>
   url.pathname.startsWith("/assets/") ||
   /^\/(favicon\.svg|icon-[\w-]+\.png|apple-touch-icon\.png|manifest\.webmanifest)$/.test(url.pathname);
 const isApi = (url) =>
-  url.pathname.startsWith("/v1/") || ["/openapi.json", "/docs", "/healthz", "/metrics", "/api"].some((p) => url.pathname.startsWith(p));
+  url.pathname.startsWith("/v1/") ||
+  url.pathname.startsWith("/shared/") ||
+  ["/openapi.json", "/docs", "/healthz", "/metrics", "/api"].some((p) => url.pathname.startsWith(p));
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;

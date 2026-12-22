@@ -727,3 +727,44 @@ export type SiteRejection = typeof siteRejections.$inferSelect;
 export type ExtractedItem = typeof extractedItems.$inferSelect;
 export type Rule = typeof rules.$inferSelect;
 export type DeliveryFailure = typeof deliveryFailures.$inferSelect;
+
+/**
+ * Read-only share of some addresses (or of a whole category) with people who have no account: a secret link,
+ * optionally protected by a password. Visitors get no account and no cookie; their visits are logged (IP, user agent).
+ */
+export const shares = sqliteTable(
+  "shares",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Secret of the link, carried in the URL fragment (`/s#<token>`) so it never reaches server logs or Referer. */
+    token: text("token").notNull().unique(),
+    /** Shown to visitors once unlocked. */
+    name: text("name"),
+    /** Share every address currently in this category; null: the addresses in share_addresses. */
+    categoryId: text("category_id").references(() => categories.id, { onDelete: "cascade" }),
+    passwordHash: text("password_hash"),
+    /** Signs visitor keys; replaced with the password or the link, which signs every visitor out. */
+    keySecret: text("key_secret").notNull(),
+    expiresAt: integer("expires_at"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("shares_user_idx").on(t.userId)],
+);
+
+export const shareAddresses = sqliteTable(
+  "share_addresses",
+  {
+    shareId: text("share_id")
+      .notNull()
+      .references(() => shares.id, { onDelete: "cascade" }),
+    addressId: text("address_id")
+      .notNull()
+      .references(() => addresses.id, { onDelete: "cascade" }),
+  },
+  (t) => [uniqueIndex("share_addresses_uq").on(t.shareId, t.addressId), index("share_addresses_address_idx").on(t.addressId)],
+);
+
+export type Share = typeof shares.$inferSelect;

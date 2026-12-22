@@ -1,4 +1,11 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { get } from "./api";
+import type { Share } from "./types";
+
+/** Shares of the signed-in user and whether sharing is turned on for the server (cached for the menus). */
+export function useShares() {
+  return useQuery({ queryKey: ["shares"], queryFn: () => get<{ enabled: boolean; shares: Share[] }>("/v1/shares"), staleTime: 60_000 });
+}
 
 /** Invalidates each of the given query keys. */
 export function invalidate(qc: QueryClient, ...keys: QueryKey[]) {

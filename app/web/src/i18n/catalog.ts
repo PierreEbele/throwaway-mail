@@ -18,6 +18,7 @@ import { address } from "./messages/address";
 import { addressHeader } from "./messages/addressHeader";
 import { addressCards } from "./messages/addressCards";
 import { messages } from "./messages/messages";
+import { shares } from "./messages/shares";
 
 /** All catalog areas, one entry per file in ./messages. */
 const areas = {
@@ -41,6 +42,7 @@ const areas = {
   addressHeader,
   addressCards,
   messages,
+  shares,
 };
 
 type Areas = typeof areas;

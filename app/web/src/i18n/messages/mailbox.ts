@@ -24,6 +24,7 @@ export const mailbox = area(
     restore: "Restore",
     archive: "Archive",
     delete: "Delete",
+    share: "Share",
     clear: "Clear selection",
     staleDone: (n: number, action: "keep" | "archive" | "delete") =>
       `${n} address(es) ${action === "keep" ? "kept" : action === "archive" ? "archived" : "deleted"}`,
@@ -101,6 +102,7 @@ export const mailbox = area(
     restore: "Restaurer",
     archive: "Archiver",
     delete: "Supprimer",
+    share: "Partager",
     clear: "Effacer la sélection",
     staleDone: (n, action) =>
       `${n} adresse(s) ${action === "keep" ? "conservée(s)" : action === "archive" ? "archivée(s)" : "supprimée(s)"}`,

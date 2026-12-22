@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { del, patch, post } from "../api";
 import { useToast } from "./ui";
 import { useAuth } from "../auth";
+import { useShares } from "../queries";
 import { useReviewCount } from "../pages/Review";
 import { ADDRESS_DRAG_TYPE, CATEGORY_DRAG_TYPE, DOT, folderHref, useCategories, useSavedSearches } from "../pages/mailbox/shared";
 import { CategoryDialog } from "../pages/mailbox/CategoryDialog";
@@ -61,6 +62,7 @@ const ICONS = {
   none: "M4 7h16M4 12h16M4 17h10",
   sort: "M4 6h16M7 12h10M10 18h4",
   dest: "M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5",
+  share: "M18 8a3 3 0 1 0-3-3M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
   key: "M15 7a4 4 0 1 1-3.9 4.9L4 19v-3h3v-3h3l1.1-1.1A4 4 0 0 1 15 7z",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0",
   globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18",
@@ -187,6 +189,7 @@ function Folder({
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user, cloudflareMode } = useAuth();
+  const sharing = useShares().data?.enabled ?? false;
   const review = useReviewCount(!!user);
   const categories = useCategories(!!user);
   const searches = useSavedSearches(!!user);
@@ -346,6 +349,11 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <NavLink to="/destinations" className={navCls}>
           <Icon d={ICONS.dest} /> {t.destinations}
         </NavLink>
+        {(user?.role === "admin" || sharing) && (
+          <NavLink to="/shares" className={navCls}>
+            <Icon d={ICONS.share} /> {t.shares}
+          </NavLink>
+        )}
         <NavLink to="/keys" className={navCls}>
           <Icon d={ICONS.key} /> {t.apiKeys}
         </NavLink>

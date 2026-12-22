@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { del, patch, post } from "../../api";
 import type { Address, Category } from "../../types";
 import { confirmAction, useToast } from "../../components/ui";
-import { invalidateAddress } from "../../queries";
+import { invalidateAddress, useShares } from "../../queries";
 import { DOT } from "./shared";
 import { useT } from "../../i18n";
 
@@ -27,6 +27,7 @@ export function AddressMenu({
   onEdit: () => void;
 }) {
   const qc = useQueryClient();
+  const sharing = useShares().data?.enabled ?? false;
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const toast = useToast();
@@ -56,6 +57,17 @@ export function AddressMenu({
       },
     },
     { label: t.copy, onSelect: () => run(() => navigator.clipboard.writeText(a.email), t.copied) },
+    ...(sharing
+      ? [
+          {
+            label: t.share,
+            onSelect: () => {
+              onClose();
+              nav(`/shares?address=${a.id}`);
+            },
+          },
+        ]
+      : []),
     ...(a.unread_count > 0
       ? [
           {

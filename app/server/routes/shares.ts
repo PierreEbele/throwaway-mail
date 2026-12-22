@@ -1,0 +1,470 @@
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Ctx, ApiRouter } from "../lib/http.js";
+import { clientIp } from "../lib/http.js";
+import type { Deps } from "../context.js";
+import {
+  addresses,
+  categories,
+  domains,
+  messages,
+  shareAddresses,
+  shares,
+  users,
+  type ExtractedItem,
+  type Message,
+  type Share,
+} from "../db/schema.js";
+import { hmacHex, newId, randomString, randomToken, safeEqual } from "../lib/crypto.js";
+import { badRequest, HttpError, notFound } from "../lib/errors.js";
+import { hashPassword, verifyAgainstDummy, verifyPassword } from "../auth/passwords.js";
+import { RateLimiter } from "../auth/ratelimit.js";
+import { ownedCategory } from "../services/categories.js";
+import { itemsFor, ownedAddress } from "../services/addresses.js";
+import { itemsOut } from "../services/serialize.js";
+import { audit } from "../services/audit.js";
+import { getState, setState } from "../services/state.js";
+
+/** How long an unlocked visitor stays in before typing the password again. */
+export const SHARE_KEY_TTL_MS = 12 * 3600_000;
+const TOKEN_LEN = 32;
+const MAX_ADDRESSES = 500;
+
+const STATE_KEY = "sharing";
+
+/** Instance-wide switch, off by default: an admin turns sharing on. Off, every link answers 404 (shares are kept). */
+export function sharingEnabled(d: Pick<Deps, "db">): boolean {
+  return getState<{ enabled: boolean }>(d, STATE_KEY)?.enabled ?? false;
+}
+
+function requireSharing(d: Deps) {
+  if (!sharingEnabled(d)) throw new HttpError(403, "sharing_disabled", "Sharing is turned off on this server");
+}
+
+const sharePassword = z.string().min(6, "Password must be at least 6 characters").max(200);
+
+function shareOut(d: Deps, s: Share) {
+  const ids = s.categoryId
+    ? null
+    : d.db
+        .select({ id: shareAddresses.addressId })
+        .from(shareAddresses)
+        .where(eq(shareAddresses.shareId, s.id))
+        .all()
+        .map((r) => r.id);
+  return {
+    id: s.id,
+    name: s.name,
+    token: s.token,
+    url: `${d.config.APP_URL.replace(/\/$/, "")}/s#${s.token}`,
+    category_id: s.categoryId,
+    address_ids: ids,
+    has_password: !!s.passwordHash,
+    expires_at: s.expiresAt,
+    created_at: s.createdAt,
+  };
+}
+
+function ownedShare(d: Deps, userId: string, id: string) {
+  const s = d.db
+    .select()
+    .from(shares)
+    .where(and(eq(shares.id, id), eq(shares.userId, userId)))
+    .get();
+  if (!s) throw notFound("Share");
+  return s;
+}
+
+/** Address ids of the owner's addresses a share covers right now (an address handed to another user drops out). */
+function sharedAddressIds(d: Deps, s: Share): string[] {
+  const conds = [eq(addresses.userId, s.userId), eq(addresses.isUnassigned, false)];
+  if (s.categoryId) {
+    return d.db
+      .select({ id: addresses.id })
+      .from(addresses)
+      .where(and(...conds, eq(addresses.categoryId, s.categoryId)))
+      .all()
+      .map((r) => r.id);
+  }
+  return d.db
+    .select({ id: addresses.id })
+    .from(shareAddresses)
+    .innerJoin(addresses, eq(addresses.id, shareAddresses.addressId))
+    .where(and(...conds, eq(shareAddresses.shareId, s.id)))
+    .all()
+    .map((r) => r.id);
+}
+
+const expiryFrom = (d: Deps, days: number | null | undefined) => (days ? d.now() + days * 86_400_000 : null);
+
+/** The fields a visitor sees: no headers, envelope, forwarding target or rule details of the owner. */
+function visitorSummary(m: Message, items: ExtractedItem[]) {
+  const ex = itemsOut(items);
+  return {
+    id: m.id,
+    address_id: m.addressId,
+    from: m.fromAddr,
+    from_name: m.fromName,
+    subject: m.subject,
+    received_at: m.receivedAt,
+    preview: (m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 160),
+    code: ex.code?.value ?? null,
+    attachments: m.attachmentsJson
+      ? (JSON.parse(m.attachmentsJson) as Array<{ filename: string | null; mime_type: string; size: number }>).map((a) => ({
+          filename: a.filename,
+          mime_type: a.mime_type,
+          size: a.size,
+        }))
+      : [],
+    auth_warning: m.authWarning,
+  };
+}
+
+export function registerShares(r: ApiRouter) {
+  // --- Owner side --------------------------------------------------------------------------------
+  r.add({ method: "get", path: "/v1/shares", summary: "List own shares", tags: ["shares"], auth: "user" }, (c) => {
+    const d = c.get("deps");
+    const rows = d.db
+      .select()
+      .from(shares)
+      .where(eq(shares.userId, c.get("user")!.id))
+      .orderBy(desc(shares.createdAt))
+      .all();
+    return c.json({ enabled: sharingEnabled(d), shares: rows.map((s) => shareOut(d, s)) });
+  });
+
+  r.add(
+    {
+      method: "put",
+      path: "/v1/admin/sharing",
+      summary: "Turn sharing on or off for the whole server",
+      description:
+        "Off, no share can be created or changed and every share link answers 404; shares are kept and work again once turned back on.",
+      tags: ["admin", "shares"],
+      auth: "admin",
+      body: z.object({ enabled: z.boolean() }),
+    },
+    (c, { body }) => {
+      const d = c.get("deps");
+      setState(d, STATE_KEY, { enabled: body.enabled });
+      audit(d, c.get("user")!.id, body.enabled ? "sharing.enable" : "sharing.disable", null);
+      return c.json({ enabled: body.enabled });
+    },
+  );
+
+  r.add(
+    {
+      method: "post",
+      path: "/v1/shares",
+      summary: "Share addresses or a category through a secret link, optionally with a password",
+      description:
+        "Visitors need no account (their IP and user agent are logged). They read the mail (archived and quarantined mail left out) but cannot change anything. A category share follows the category: addresses moved in or out are shared or unshared.",
+      tags: ["shares"],
+      auth: "user",
+      body: z
+        .object({
+          name: z.string().trim().max(100).nullable().optional(),
+          address_ids: z.array(z.string()).min(1).max(MAX_ADDRESSES).optional(),
+          category_id: z.string().optional(),
+          password: sharePassword.nullable().optional(),
+          expires_in_days: z.number().int().min(1).max(3650).nullable().optional(),
+        })
+        .refine((b) => !!b.address_ids !== !!b.category_id, { message: "Give either address_ids or category_id" }),
+    },
+    async (c, { body }) => {
+      const d = c.get("deps");
+      requireSharing(d);
+      const user = c.get("user")!;
+      const ids = [...new Set(body.address_ids ?? [])];
+      for (const id of ids) ownedAddress(d, user, id);
+      if (body.category_id) ownedCategory(d, user, body.category_id);
+      const s: Share = {
+        id: newId("shr"),
+        userId: user.id,
+        token: randomString(TOKEN_LEN),
+        name: body.name || null,
+        categoryId: body.category_id ?? null,
+        passwordHash: body.password ? await hashPassword(body.password) : null,
+        keySecret: randomToken(),
+        expiresAt: expiryFrom(d, body.expires_in_days),
+        createdAt: d.now(),
+      };
+      d.db.transaction((tx) => {
+        tx.insert(shares).values(s).run();
+        if (ids.length)
+          tx.insert(shareAddresses)
+            .values(ids.map((addressId) => ({ shareId: s.id, addressId })))
+            .run();
+      });
+      audit(d, user.id, "share.create", s.id, { addresses: ids.length || null, category: s.categoryId, password: !!s.passwordHash });
+      return c.json({ share: shareOut(d, s) }, 201);
+    },
+  );
+
+  r.add(
+    {
+      method: "patch",
+      path: "/v1/shares/:id",
+      summary: "Rename a share, change its addresses, password or expiry, or give it a new link",
+      description: "A new password (or removing it) and a new link both sign out every visitor.",
+      tags: ["shares"],
+      auth: "user",
+      body: z.object({
+        name: z.string().trim().max(100).nullable().optional(),
+        address_ids: z.array(z.string()).min(1).max(MAX_ADDRESSES).optional(),
+        password: sharePassword.nullable().optional(),
+        expires_in_days: z.number().int().min(1).max(3650).nullable().optional(),
+        new_link: z.boolean().optional(),
+      }),
+    },
+    async (c, { body }) => {
+      const d = c.get("deps");
+      requireSharing(d);
+      const user = c.get("user")!;
+      const s = ownedShare(d, user.id, c.req.param("id")!);
+      if (body.address_ids && s.categoryId) throw badRequest("This share follows a category; its addresses cannot be listed");
+      const ids = body.address_ids ? [...new Set(body.address_ids)] : null;
+      for (const id of ids ?? []) ownedAddress(d, user, id);
+      const set: Partial<Share> = {};
+      if (body.name !== undefined) set.name = body.name || null;
+      if (body.expires_in_days !== undefined) set.expiresAt = expiryFrom(d, body.expires_in_days);
+      if (body.password !== undefined) set.passwordHash = body.password ? await hashPassword(body.password) : null;
+      if (body.new_link) set.token = randomString(TOKEN_LEN);
+      if (body.password !== undefined || body.new_link) set.keySecret = randomToken();
+      d.db.transaction((tx) => {
+        if (Object.keys(set).length) tx.update(shares).set(set).where(eq(shares.id, s.id)).run();
+        if (ids) {
+          tx.delete(shareAddresses).where(eq(shareAddresses.shareId, s.id)).run();
+          tx.insert(shareAddresses)
+            .values(ids.map((addressId) => ({ shareId: s.id, addressId })))
+            .run();
+        }
+      });
+      if (body.password !== undefined || body.new_link) audit(d, user.id, "share.secret_changed", s.id);
+      return c.json({ share: shareOut(d, d.db.select().from(shares).where(eq(shares.id, s.id)).get()!) });
+    },
+  );
+
+  r.add({ method: "delete", path: "/v1/shares/:id", summary: "Stop a share", tags: ["shares"], auth: "user" }, (c) => {
+    const d = c.get("deps");
+    const user = c.get("user")!;
+    const s = ownedShare(d, user.id, c.req.param("id")!);
+    d.db.delete(shares).where(eq(shares.id, s.id)).run();
+    audit(d, user.id, "share.delete", s.id);
+    return c.json({ ok: true });
+  });
+
+  // --- Visitor side (no account, visits logged) ----------------------------------------------------
+  // Reads per share, so one visitor cannot flood the server through a leaked link.
+  const reads = new RateLimiter(240);
+
+  /** The live share of a token; unknown, expired and disabled-owner shares all look the same. */
+  const liveShare = (c: Ctx, token: string | undefined) => {
+    const d = c.get("deps");
+    // Turned off: indistinguishable from an unknown link.
+    if (!sharingEnabled(d) || !token || !/^[a-z0-9]{32}$/.test(token)) throw notFound("Share");
+    const row = d.db
+      .select({ s: shares })
+      .from(shares)
+      .innerJoin(users, eq(users.id, shares.userId))
+      .where(and(eq(shares.token, token), eq(users.disabled, false)))
+      .get();
+    if (!row || (row.s.expiresAt !== null && row.s.expiresAt <= d.now())) throw notFound("Share");
+    return row.s;
+  };
+
+  const keyFor = (s: Share, exp: number) => `${exp}.${hmacHex(s.keySecret, s.id, ".", String(exp))}`;
+
+  /** Share of the request's X-Share-Token, checked against its X-Share-Key when it has a password. */
+  const visitorShare = (c: Ctx) => {
+    const d = c.get("deps");
+    const s = liveShare(c, c.req.header("x-share-token"));
+    const hit = reads.hit(s.id);
+    if (!hit.ok) {
+      c.header("retry-after", String(hit.retryAfter));
+      throw new HttpError(429, "rate_limited", `Too many requests, retry in ${hit.retryAfter}s`);
+    }
+    if (s.passwordHash) {
+      const key = c.req.header("x-share-key") ?? "";
+      const exp = Number(key.split(".")[0]);
+      if (!Number.isInteger(exp) || exp <= d.now() || !safeEqual(key, keyFor(s, exp)))
+        throw new HttpError(401, "password_required", "This share is protected by a password");
+    }
+    c.header("cache-control", "no-store");
+    c.header("x-robots-tag", "noindex, nofollow");
+    return s;
+  };
+
+  r.add(
+    {
+      method: "post",
+      path: "/shared/unlock",
+      summary: "Open a share (visitor): returns a key to send as X-Share-Key, with X-Share-Token, to the other /shared routes",
+      description: "Without a password, or with a wrong one, a protected share answers 401 password_required / wrong_password.",
+      tags: ["shares"],
+      auth: "none",
+      body: z.object({ token: z.string().max(64), password: z.string().max(200).optional() }),
+    },
+    async (c, { body }) => {
+      const d = c.get("deps");
+      c.header("cache-control", "no-store");
+      // Per-IP budget.
+      const wait = d.authLimits.ip.hit(`share:${clientIp(c)}`, d.now());
+      if (wait) {
+        c.header("retry-after", String(wait));
+        throw new HttpError(429, "rate_limited", `Too many attempts, retry in ${wait}s`);
+      }
+      const s = liveShare(c, body.token);
+      // Which share was opened, by whom: the request log alone has neither (the token is not in the URL).
+      const logOpen = (outcome: string) =>
+        d.logger.info("share open", {
+          share_id: s.id,
+          user_id: s.userId,
+          outcome,
+          ip: clientIp(c),
+          ua: c.req.header("user-agent") ?? null,
+        });
+      const exp = d.now() + SHARE_KEY_TTL_MS;
+      if (!s.passwordHash) {
+        logOpen("ok");
+        return c.json({ key: keyFor(s, exp), expires_at: exp });
+      }
+      if (!body.password) {
+        await verifyAgainstDummy("");
+        throw new HttpError(401, "password_required", "This share is protected by a password");
+      }
+      const lock = `share:${s.id}`;
+      const locked = d.authLimits.account.retryAfter(lock, d.now());
+      if (locked) {
+        c.header("retry-after", String(locked));
+        throw new HttpError(429, "rate_limited", `Too many wrong passwords, retry in ${locked}s`);
+      }
+      if (!(await verifyPassword(body.password, s.passwordHash))) {
+        d.authLimits.account.record(lock, d.now());
+        logOpen("wrong_password");
+        throw new HttpError(401, "wrong_password", "Wrong password");
+      }
+      logOpen("ok");
+      return c.json({ key: keyFor(s, exp), expires_at: exp });
+    },
+  );
+
+  r.add(
+    {
+      method: "get",
+      path: "/shared/inbox",
+      summary: "Shared addresses with their message counts (visitor)",
+      tags: ["shares"],
+      auth: "none",
+    },
+    (c) => {
+      const d = c.get("deps");
+      const s = visitorShare(c);
+      const ids = sharedAddressIds(d, s);
+      const rows = ids.length
+        ? d.db
+            .select({ a: addresses, domain: domains.name })
+            .from(addresses)
+            .innerJoin(domains, eq(domains.id, addresses.domainId))
+            .where(inArray(addresses.id, ids))
+            .orderBy(desc(sql`coalesce(${addresses.lastMessageAt}, ${addresses.createdAt})`))
+            .all()
+        : [];
+      const counts = new Map(
+        ids.length
+          ? d.db
+              .select({ id: messages.addressId, n: sql<number>`count(*)` })
+              .from(messages)
+              .where(and(inArray(messages.addressId, ids), isNull(messages.archivedAt), isNull(messages.quarantinedAt)))
+              .groupBy(messages.addressId)
+              .all()
+              .map((x) => [x.id, x.n])
+          : [],
+      );
+      const category = s.categoryId
+        ? d.db.select({ name: categories.name }).from(categories).where(eq(categories.id, s.categoryId)).get()
+        : null;
+      return c.json({
+        name: s.name ?? category?.name ?? null,
+        expires_at: s.expiresAt,
+        addresses: rows
+          .sort((x, y) => (y.a.pinned ? 1 : 0) - (x.a.pinned ? 1 : 0))
+          .map(({ a, domain }) => ({
+            id: a.id,
+            email: `${a.localPart}@${domain}`,
+            site_name: a.siteName,
+            status: a.status,
+            message_count: counts.get(a.id) ?? 0,
+            last_message_at: a.lastMessageAt,
+          })),
+      });
+    },
+  );
+
+  const sharedMessage = (c: Ctx) => {
+    const d = c.get("deps");
+    const s = visitorShare(c);
+    const m = d.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.id, c.req.param("id")!), isNull(messages.archivedAt), isNull(messages.quarantinedAt)))
+      .get();
+    if (!m || !sharedAddressIds(d, s).includes(m.addressId)) throw notFound("Message");
+    return m;
+  };
+
+  r.add(
+    {
+      method: "get",
+      path: "/shared/messages",
+      summary: "Messages of the shared addresses, newest first (visitor)",
+      description: "address_id narrows to one shared address; before (epoch ms) pages back.",
+      tags: ["shares"],
+      auth: "none",
+      query: z.object({
+        address_id: z.string().optional(),
+        before: z.coerce.number().int().optional(),
+        limit: z.coerce.number().int().min(1).max(200).default(50),
+      }),
+    },
+    (c, { query }) => {
+      const d = c.get("deps");
+      const s = visitorShare(c);
+      let ids = sharedAddressIds(d, s);
+      if (query.address_id) {
+        if (!ids.includes(query.address_id)) throw notFound("Address");
+        ids = [query.address_id];
+      }
+      if (!ids.length) return c.json({ messages: [] });
+      const conds = [inArray(messages.addressId, ids), isNull(messages.archivedAt), isNull(messages.quarantinedAt)];
+      if (query.before) conds.push(lt(messages.receivedAt, query.before));
+      const rows = d.db
+        .select()
+        .from(messages)
+        .where(and(...conds))
+        .orderBy(desc(messages.receivedAt), asc(messages.id))
+        .limit(query.limit)
+        .all();
+      const items = itemsFor(
+        d,
+        rows.map((m) => m.id),
+      );
+      return c.json({ messages: rows.map((m) => visitorSummary(m, items.get(m.id) ?? [])) });
+    },
+  );
+
+  r.add({ method: "get", path: "/shared/messages/:id", summary: "One shared message (visitor)", tags: ["shares"], auth: "none" }, (c) => {
+    const d = c.get("deps");
+    const m = sharedMessage(c);
+    const items = itemsFor(d, [m.id]).get(m.id) ?? [];
+    const ex = itemsOut(items);
+    return c.json({
+      message: {
+        ...visitorSummary(m, items),
+        text: m.text,
+        html: m.html,
+        extracted: { code: ex.code, alternatives: ex.alternatives, links: ex.links.map((l) => ({ url: l.url, label: l.label })) },
+      },
+    });
+  });
+}

@@ -23,6 +23,8 @@ import { DigestPage } from "./pages/Digest";
 import { RulesPage } from "./pages/rules/RulesPage";
 import { QuarantinePage } from "./pages/rules/QuarantinePage";
 import { DeliveriesPage } from "./pages/rules/DeliveriesPage";
+import { SharesPage } from "./pages/settings/SharesPage";
+import { SharedPage } from "./pages/share/SharedPage";
 import { ApiError } from "./api";
 import { I18nProvider } from "./i18n";
 
@@ -133,6 +135,14 @@ function App() {
         }
       />
       <Route
+        path="/shares"
+        element={
+          <Protected>
+            <SharesPage />
+          </Protected>
+        }
+      />
+      <Route
         path="/keys"
         element={
           <Protected>
@@ -193,25 +203,38 @@ function App() {
   );
 }
 
+// A share's visitor page stands alone: no session check, no live events, no service worker.
+const sharedView = location.pathname === "/s";
+
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <I18nProvider>
-      <QueryClientProvider client={qc}>
+  sharedView ? (
+    <StrictMode>
+      <I18nProvider>
         <ToastProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <LiveEvents />
-              <App />
-            </BrowserRouter>
-          </AuthProvider>
+          <SharedPage />
         </ToastProvider>
-      </QueryClientProvider>
-    </I18nProvider>
-  </StrictMode>,
+      </I18nProvider>
+    </StrictMode>
+  ) : (
+    <StrictMode>
+      <I18nProvider>
+        <QueryClientProvider client={qc}>
+          <ToastProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <LiveEvents />
+                <App />
+              </BrowserRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </QueryClientProvider>
+      </I18nProvider>
+    </StrictMode>
+  ),
 );
 
 // Installable app (PWA): the service worker caches the app shell only and shows Web Push notifications.
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+if ("serviceWorker" in navigator && import.meta.env.PROD && !sharedView) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });

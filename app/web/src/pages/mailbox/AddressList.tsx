@@ -251,6 +251,7 @@ export function AddressList({ folder, activeId }: { folder: string; activeId?: s
           archived={folder === "archived"}
           onClear={() => setSelected(new Set())}
           onAction={(action, extra) => {
+            if (action === "share") return nav(`/shares?address=${[...selected].join(",")}`);
             if (action === "delete" && !confirmAction(t.confirmBulkDelete(selected.size))) return;
             void bulk([...selected], action, extra);
             if (action !== "move" && action !== "pin" && action !== "unpin" && action !== "read") setSelected(new Set());
