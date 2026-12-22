@@ -1,0 +1,13 @@
+{
+  "name": "throwaway-mail",
+  "description": "Connects Claude to a self-hosted Throwaway Mail server",
+  "owner": { "name": "Pierre Ebelé", "url": "https://github.com/PierreEbele" },
+  "plugins": [
+    {
+      "name": "throwaway-mail",
+      "source": "./plugin",
+      "description": "Create disposable e-mail addresses on your own Throwaway Mail server and get their verification codes",
+      "category": "productivity"
+    }
+  ]
+}

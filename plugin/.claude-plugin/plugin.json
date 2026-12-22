@@ -1,0 +1,27 @@
+{
+  "name": "throwaway-mail",
+  "displayName": "Throwaway Mail",
+  "version": "1.0.0",
+  "description": "Create disposable e-mail addresses on your own Throwaway Mail server, wait for their verification codes and read their mail",
+  "author": { "name": "Pierre Ebelé", "url": "https://github.com/PierreEbele" },
+  "homepage": "https://github.com/PierreEbele/throwaway-mail/blob/main/docs/mcp.md",
+  "repository": "https://github.com/PierreEbele/throwaway-mail",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://github.com/PierreEbele/throwaway-mail/blob/main/plugin/README.md#privacy",
+  "keywords": ["email", "disposable", "alias", "verification-code", "privacy", "self-hosted"],
+  "userConfig": {
+    "server_url": {
+      "type": "string",
+      "title": "Server address",
+      "description": "Address of your Throwaway Mail server followed by /v1/mcp, e.g. https://mail-app.example.com/v1/mcp (version 1.4.0 or later)",
+      "required": true
+    },
+    "api_key": {
+      "type": "string",
+      "title": "API key",
+      "description": "Created on the API keys page of your server (tm_…). A key limited to one domain is enough.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

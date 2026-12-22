@@ -7,7 +7,17 @@ create an address for a site, wait for the verification code and read the mail, 
 
 1. Create an API key under **API keys**. Restrict it if you can: a read-only key can only read, and a key limited to a
    domain or to some addresses sees nothing else.
-2. Add a remote (HTTP) server to your assistant:
+2. **Claude Code**: install the [plugin](../plugin/README.md) of this repository. It asks for the address and the key:
+
+   ```
+   /plugin marketplace add PierreEbele/throwaway-mail
+   /plugin install throwaway-mail@throwaway-mail
+   ```
+
+   **Claude (web and apps)**: add a custom connector with the URL `https://mail-app.example.com/v1/mcp`, sign-in method
+   _API key_, header _Authorization: Bearer_.
+
+   **Other assistants**: add a remote (HTTP) server:
 
 ```json
 {
@@ -22,7 +32,7 @@ create an address for a site, wait for the verification code and read the mail, 
 ```
 
 The exact place and format depend on the assistant; it must support remote servers with a custom header. There is
-nothing to install and no option to set on the server.
+nothing to set on the server.
 
 ## Tools
 

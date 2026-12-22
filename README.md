@@ -58,7 +58,7 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
 - Firefox and Chrome extension ([Aliasfill](https://github.com/PierreEbele/Aliasfill)): fills sign-up forms with a fresh address and pastes the code
 - Bitwarden / Vaultwarden username generator (SimpleLogin and addy.io compatible API)
 - REST API with OpenAPI docs, live events (SSE) and a [Node.js SDK](sdk/README.md)
-- Built-in [MCP server](docs/mcp.md): an assistant can create an address and wait for its code
+- Built-in [MCP server](docs/mcp.md): an assistant can create an address and wait for its code, with a ready-made [plugin](plugin/README.md)
 
 **Operations**
 

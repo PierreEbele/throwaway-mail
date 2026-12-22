@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "throwaway-mail": {
+      "type": "http",
+      "url": "${user_config.server_url}",
+      "headers": { "Authorization": "Bearer ${user_config.api_key}" }
+    }
+  }
+}
