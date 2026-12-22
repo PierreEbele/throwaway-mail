@@ -67,6 +67,8 @@ export function callerKey(c: Parameters<MiddlewareHandler<AppEnv>>[0]): string {
   return `ip:${clientIp(c)}`;
 }
 
+const MCP_ROUTE = /^\/v1\/mcp\/?$/;
+
 /**
  * Routes a restricted key (to some addresses or some domains) may reach. Anything else (settings, exports, admin,
  * account-wide lists) is refused, so a new route stays closed to restricted keys until listed here. Address creation
@@ -76,6 +78,8 @@ const RESTRICTED_ROUTES: { method: string; re: RegExp; kind: "list" | "address" 
   { method: "GET", re: /^\/v1\/addresses\/?$/, kind: "list" },
   { method: "GET", re: /^\/v1\/events\/?$/, kind: "list" },
   { method: "GET", re: /^\/v1\/auth\/(me|status)\/?$/, kind: "list" },
+  // Its tools call the API with the same key, which is checked again there.
+  { method: "POST", re: MCP_ROUTE, kind: "list" },
   { method: "POST", re: /^\/v1\/addresses\/?$/, kind: "create" },
   { method: "GET", re: /^\/v1\/domains\/?$/, kind: "create" },
   { method: "*", re: /^\/v1\/addresses\/(?!bulk(?:\/|$))([^/]+)(?:\/.*)?$/, kind: "address" },
@@ -103,7 +107,8 @@ export function scopeAllows(deps: Deps, scope: ApiKeyScope | null, addressId: st
 export const enforceScope: MiddlewareHandler<AppEnv> = async (c, next) => {
   const scope = c.get("apiScope");
   if (scope) {
-    if (scope.readOnly && !SAFE.has(c.req.method)) throw new HttpError(403, "insufficient_scope", "This API key is read-only");
+    if (scope.readOnly && !SAFE.has(c.req.method) && !MCP_ROUTE.test(c.req.path))
+      throw new HttpError(403, "insufficient_scope", "This API key is read-only");
     if (scope.addressIds || scope.domainIds) {
       const method = c.req.method === "HEAD" ? "GET" : c.req.method;
       if (method === "POST" && ADDRESS_CREATING_ROUTES.some((re) => re.test(c.req.path)))

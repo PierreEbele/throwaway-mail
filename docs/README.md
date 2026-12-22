@@ -13,6 +13,7 @@
 | [Configuration](configuration.md)         | Environment variables of the app and the Worker                                |
 | [Operations](operations.md)               | Updating, backups, health page, Prometheus metrics, background jobs            |
 | [API](api.md)                             | REST API, Node.js SDK, live events, webhooks, feeds                            |
+| [Assistants (MCP)](mcp.md)                | Letting an assistant create addresses and wait for codes                       |
 | [Browser extension](extension.md)         | Sign-up autofill with real addresses and code paste                            |
 | [Bitwarden](bitwarden.md)                 | Username generator integration (SimpleLogin / addy.io compatible)              |
 | [Architecture](architecture.md)           | How mail flows, repository layout, ingest pipeline                             |

@@ -58,6 +58,7 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
 - Firefox and Chrome extension ([Aliasfill](https://github.com/PierreEbele/Aliasfill)): fills sign-up forms with a fresh address and pastes the code
 - Bitwarden / Vaultwarden username generator (SimpleLogin and addy.io compatible API)
 - REST API with OpenAPI docs, live events (SSE) and a [Node.js SDK](sdk/README.md)
+- Built-in [MCP server](docs/mcp.md): an assistant can create an address and wait for its code
 
 **Operations**
 
@@ -95,7 +96,7 @@ pnpm simulate --to <address> tests/fixtures/github-device-verification.eml
 - [Tour](docs/tour.md): every screen, with screenshots
 - [User guide](docs/user-guide.md) · [Import from SimpleLogin / addy.io](docs/import.md) · [Public demo](docs/demo.md)
 - [Configuration](docs/configuration.md) · [Operations](docs/operations.md)
-- [API](docs/api.md) · [Node.js SDK](sdk/README.md)
+- [API](docs/api.md) · [Node.js SDK](sdk/README.md) · [Assistants (MCP)](docs/mcp.md)
 - [Browser extension](docs/extension.md) · [Bitwarden](docs/bitwarden.md)
 - [Architecture](docs/architecture.md) · [Development](docs/development.md)
 

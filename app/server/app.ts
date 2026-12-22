@@ -47,6 +47,7 @@ import { registerQuarantine } from "./routes/quarantine.js";
 import { registerDeliveries } from "./routes/deliveries.js";
 import { registerShares } from "./routes/shares.js";
 import { metrics, renderPrometheus } from "./services/metrics.js";
+import { registerMcp } from "./routes/mcp.js";
 import { demoBlocks } from "./services/demo.js";
 import { healthGauges } from "./routes/admin.js";
 
@@ -183,6 +184,7 @@ export function createApp(deps: Deps) {
   registerDeliveries(api);
   registerShares(api);
   registerAdmin(api);
+  registerMcp(api);
   if (deps.config.localLoginEnabled) registerInvites(api);
   // Site logo: an image, so outside the JSON router
   app.get("/v1/icons/:host", async (c) => {
