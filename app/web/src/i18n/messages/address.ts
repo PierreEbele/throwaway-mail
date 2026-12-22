@@ -3,6 +3,7 @@ import { area } from "../widen";
 /** Address page, part 1: code, stats, senders, site editing, unsubscribe, replace / rejected actions. */
 export const address = area(
   {
+    settingsHeading: "Address settings",
     unsubscribed: (when: string) => `✓ Unsubscribed ${when}`,
     unsubDoneBlock: "Unsubscribed, newsletters now rejected",
     unsubDone: "Unsubscribed",
@@ -49,6 +50,7 @@ export const address = area(
     notFound: "Not found",
   },
   {
+    settingsHeading: "Réglages de l’adresse",
     unsubscribed: (when) => `✓ Désabonné ${when}`,
     unsubDoneBlock: "Désabonné, les newsletters sont désormais refusées",
     unsubDone: "Désabonné",

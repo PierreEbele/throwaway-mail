@@ -47,7 +47,13 @@ test("SSO sign-in, domain, address lifecycle and live code", async ({ page, requ
   await expect(page.getByTestId("latest-code")).toHaveText("593201");
 
   // Rename
-  await page.getByRole("button", { name: "Edit site" }).click();
+  // Secondary actions live in the "More actions" menu.
+  const more = (item: string) =>
+    page
+      .getByRole("button", { name: "More actions" })
+      .click()
+      .then(() => page.getByRole("menuitem", { name: item }).click());
+  await more("Edit site");
   await page.getByLabel("Site name").fill("GitHub (work)");
   await page
     .locator("form")
@@ -57,9 +63,9 @@ test("SSO sign-in, domain, address lifecycle and live code", async ({ page, requ
   await expect(page.getByRole("heading", { name: /GitHub \(work\)/ })).toBeVisible();
 
   // Pause / resume
-  await page.getByRole("button", { name: "Pause" }).click();
+  await more("Pause");
   await expect(page.getByText("new mail is rejected")).toBeVisible();
-  await page.getByRole("button", { name: "Resume" }).click();
+  await more("Resume");
   await expect(page.getByText("new mail is rejected")).toBeHidden();
 
   // The list (middle pane) shows the site linked to the address
@@ -82,7 +88,7 @@ test("SSO sign-in, domain, address lifecycle and live code", async ({ page, requ
   // Delete
   await row.click();
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Delete" }).click();
+  await more("Delete");
   await expect(row).toBeHidden();
 });
 

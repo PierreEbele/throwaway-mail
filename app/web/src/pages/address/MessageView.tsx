@@ -10,13 +10,40 @@ import { formatBytes, formatNumber, fullDate } from "../../util";
 import { useT } from "../../i18n";
 import { UnsubscribeButton } from "./UnsubscribeButton";
 
-const IFRAME_CSP = "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:";
+export const IFRAME_CSP = "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:";
 
-function emailDoc(html: string) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${IFRAME_CSP}"><base target="_blank"><style>body{margin:0;padding:12px;font-family:system-ui,sans-serif;color:#111;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${html}</body></html>`;
+export function emailDoc(html: string) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${IFRAME_CSP}"><base target="_blank"><style>body{margin:0;padding:20px 24px;font:15px/1.6 system-ui,sans-serif;color:#1f2937;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${html}</body></html>`;
 }
 
-export function MessageView({ id, onGone }: { id: string; onGone: () => void }) {
+/** Coloured initial of the sender, as mail clients show next to the sender's name. */
+function SenderAvatar({ name }: { name: string }) {
+  const hues = [
+    "bg-sky-600",
+    "bg-emerald-600",
+    "bg-amber-600",
+    "bg-rose-600",
+    "bg-violet-600",
+    "bg-teal-600",
+    "bg-orange-600",
+    "bg-indigo-600",
+  ];
+  const hue = hues[[...name].reduce((h, ch) => h + ch.charCodeAt(0), 0) % hues.length];
+  return (
+    <span
+      aria-hidden
+      className={`grid size-10 shrink-0 place-items-center rounded-full text-base font-semibold text-white uppercase ${hue}`}
+    >
+      {name.replace(/[^\p{L}\p{N}]/gu, "").charAt(0) || "?"}
+    </span>
+  );
+}
+
+/**
+ * One message. `fill` (the reading view) lets the body take the remaining height, so only the mail scrolls.
+ * `to` is the alias the mail was sent to.
+ */
+export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () => void; fill?: boolean; to?: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const tm = useT().messages.view;
@@ -66,11 +93,14 @@ export function MessageView({ id, onGone }: { id: string; onGone: () => void }) 
   if (msg.isLoading) return <Spinner />;
   if (msg.error || !m) return <ErrorText error={msg.error} />;
   const blocked = m.html?.includes("data-blocked-src");
+  const allPass = (["spf", "dkim", "dmarc"] as const).every((k) => m.auth[k] === "pass");
+  const sender = m.from_name || m.from || "?";
+  const bodyHeight = fill ? "min-h-96 flex-1" : "h-[60vh]";
   return (
-    <div className="space-y-3">
-      <div>
+    <div className={fill ? "flex flex-1 flex-col gap-4" : "space-y-3"}>
+      <header className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h3 className="text-lg font-semibold break-words">{m.subject ?? tc.noSubject}</h3>
+          <h3 className={`font-semibold tracking-tight break-words ${fill ? "text-2xl" : "text-lg"}`}>{m.subject ?? tc.noSubject}</h3>
           <div className="flex gap-1">
             <button className="btn-secondary" onClick={() => archive.mutate(!m.archived_at)} title={tm.shortcutE}>
               {m.archived_at ? tm.moveToInbox : tm.archive}
@@ -84,18 +114,36 @@ export function MessageView({ id, onGone }: { id: string; onGone: () => void }) 
             </button>
           </div>
         </div>
-        <p className="text-sm text-zinc-500">
-          {tm.from(m.from_name ? `${m.from_name} <${m.from}>` : (m.from ?? "?"), fullDate(m.received_at))}
-          {m.forwarded && tm.forwardedTo(m.forward_to ?? "")}
-        </p>
-        <p className="mt-1 flex flex-wrap gap-2 text-xs">
-          {(["spf", "dkim", "dmarc"] as const).map((k) => (
-            <Badge key={k} value={m.auth[k] === "pass" ? "verified" : m.auth[k] ? "error" : "archived"}>
-              {k.toUpperCase()}: {m.auth[k] ?? tm.na}
+        <div className="flex items-center gap-3">
+          <SenderAvatar name={sender} />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="truncate">
+              <span className="font-semibold">{sender}</span>
+              {m.from_name && m.from && <span className="text-zinc-500"> &lt;{m.from}&gt;</span>}
+            </p>
+            <p className="truncate text-zinc-500">
+              {to && tm.to(to)}
+              {m.forwarded && tm.forwardedTo(m.forward_to ?? "")}
+            </p>
+          </div>
+          <time className="shrink-0 text-xs text-zinc-500" dateTime={new Date(m.received_at).toISOString()}>
+            {fullDate(m.received_at)}
+          </time>
+        </div>
+        <p className="flex flex-wrap gap-2 text-xs">
+          {allPass ? (
+            <Badge value="verified">
+              <span title={tm.verifiedTitle}>✓ {tm.verified}</span>
             </Badge>
-          ))}
+          ) : (
+            (["spf", "dkim", "dmarc"] as const).map((k) => (
+              <Badge key={k} value={m.auth[k] === "pass" ? "verified" : m.auth[k] ? "error" : "archived"}>
+                {k.toUpperCase()}: {m.auth[k] ?? tm.na}
+              </Badge>
+            ))
+          )}
         </p>
-      </div>
+      </header>
       {m.quarantined_at && (
         <div
           role="status"
@@ -155,34 +203,38 @@ export function MessageView({ id, onGone }: { id: string; onGone: () => void }) 
           <span className="text-xs text-zinc-500">{tm.confidence(formatNumber(m.extracted.code.confidence, { style: "percent" }))}</span>
         </div>
       )}
-      <div role="tablist" aria-label={tm.viewLabel} className="flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
-        {(["html", "text", "headers"] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={mode === t}
-            disabled={t === "html" && !m.html}
-            className={`-mb-px border-b-2 px-3 py-1.5 text-sm disabled:opacity-40 ${mode === t ? "border-zinc-900 font-medium dark:border-zinc-100" : "border-transparent text-zinc-500"}`}
-            onClick={() => setMode(t)}
-          >
-            {t === "html" ? tm.html : t === "text" ? tm.text : tm.headers}
-          </button>
-        ))}
+      <div className="flex shrink-0 flex-wrap items-end gap-x-3 border-b border-zinc-200 dark:border-zinc-800">
+        <div role="tablist" aria-label={tm.viewLabel} className="flex gap-1">
+          {(["html", "text", "headers"] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={mode === t}
+              disabled={t === "html" && !m.html}
+              className={`-mb-px border-b-2 px-3 py-1.5 text-sm disabled:opacity-40 ${mode === t ? "border-zinc-900 font-medium dark:border-zinc-100" : "border-transparent text-zinc-500"}`}
+              onClick={() => setMode(t)}
+            >
+              {t === "html" ? tm.html : t === "text" ? tm.text : tm.headers}
+            </button>
+          ))}
+        </div>
+        {mode === "html" && blocked && <p className="ml-auto pb-2 text-xs text-zinc-500">{tm.remoteBlocked}</p>}
       </div>
       {mode === "html" && m.html && (
         <>
-          {blocked && <p className="text-xs text-zinc-500">{tm.remoteBlocked}</p>}
           <iframe
             title={tm.frameTitle(m.subject ?? "")}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
             srcDoc={emailDoc(m.html)}
-            className="h-[60vh] w-full rounded-md border border-zinc-200 bg-white dark:border-zinc-800"
+            className={`${bodyHeight} w-full rounded-lg border border-zinc-200 bg-white dark:border-zinc-800`}
           />
         </>
       )}
       {mode === "text" && (
-        <pre className="max-h-[60vh] overflow-auto rounded-md bg-zinc-100 p-3 text-sm whitespace-pre-wrap dark:bg-zinc-800">
+        <pre
+          className={`${fill ? "min-h-96 flex-1" : "max-h-[60vh]"} overflow-auto rounded-lg bg-zinc-50 p-4 font-sans text-[15px] leading-relaxed whitespace-pre-wrap dark:bg-zinc-800`}
+        >
           {m.text ?? tm.noText}
         </pre>
       )}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { copyText } from "../util";
 import { useT } from "../i18n";
 
@@ -219,4 +219,62 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 export function confirmAction(message: string) {
   return window.confirm(message);
+}
+
+// Dropdown menu: a button that opens a short list of actions (keyboard: arrows, Escape; closes on click outside).
+export type MenuAction = { label: string; onSelect: () => void; danger?: boolean } | "sep";
+
+export function DropdownMenu({ label, items, className = "btn-secondary" }: { label: ReactNode; items: MenuAction[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    addEventListener("mousedown", away);
+    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => removeEventListener("mousedown", away);
+  }, [open]);
+  const onKey = (e: KeyboardEvent) => {
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") {
+      setOpen(false);
+      ref.current?.querySelector<HTMLElement>("[aria-haspopup]")?.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+    }
+  };
+  return (
+    <div ref={ref} className="relative" onKeyDown={onKey}>
+      <button type="button" className={className} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 z-30 mt-1 min-w-48 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          {items.map((it, k) =>
+            it === "sep" ? (
+              <div key={k} role="separator" className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+            ) : (
+              <button
+                key={k}
+                role="menuitem"
+                type="button"
+                className={`block w-full px-3 py-2 text-left hover:bg-zinc-100 focus:bg-zinc-100 focus:outline-none dark:hover:bg-zinc-800 dark:focus:bg-zinc-800 ${it.danger ? "text-red-600 dark:text-red-400" : ""}`}
+                onClick={() => {
+                  setOpen(false);
+                  it.onSelect();
+                }}
+              >
+                {it.label}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

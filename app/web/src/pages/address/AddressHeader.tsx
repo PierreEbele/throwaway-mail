@@ -2,7 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { del } from "../../api";
 import type { Address } from "../../types";
-import { Badge, CopyButton, confirmAction, useToast } from "../../components/ui";
+import { Badge, CopyButton, DropdownMenu, confirmAction, useToast, type MenuAction } from "../../components/ui";
 import { useT } from "../../i18n";
 import { PinIcon } from "../../components/icons";
 import { invalidate } from "../../queries";
@@ -40,7 +40,7 @@ export function AddressHeader({
   });
   return (
     <div>
-      <Link to={back} className="text-sm text-zinc-500 hover:text-zinc-900 md:hidden dark:hover:text-zinc-100">
+      <Link to={back} className="text-sm text-zinc-500 hover:text-zinc-900 lg:hidden dark:hover:text-zinc-100">
         {t.back}
       </Link>
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
@@ -96,31 +96,33 @@ export function AddressHeader({
               ))}
             </select>
           </span>
-          <button className="btn-secondary" onClick={onEdit}>
-            {t.editSite}
-          </button>
-          {a.status === "active" ? (
-            <button className="btn-secondary" onClick={() => onUpdate({ status: "paused" })}>
-              {t.pause}
-            </button>
-          ) : (
-            <button className="btn-secondary" onClick={() => onUpdate({ status: "active" })}>
-              {a.status === "archived" ? t.unarchive : t.resume}
-            </button>
-          )}
-          {!a.site_rejected && (
-            <button className="btn-secondary" onClick={rejected} title={t.rejectedTitle}>
-              {t.rejected}
-            </button>
-          )}
-          {a.status !== "archived" && (
-            <button className="btn-secondary" onClick={() => onUpdate({ status: "archived" })}>
-              {t.archive}
-            </button>
-          )}
-          <button className="btn-danger" onClick={() => confirmAction(t.confirmDelete(a.email, a.message_count)) && remove.mutate()}>
-            {t.delete}
-          </button>
+          <DropdownMenu
+            label={
+              <>
+                <span className="sr-only">{t.moreActions}</span>
+                <span aria-hidden>{t.more}</span>
+                <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden>
+                  <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z" />
+                </svg>
+              </>
+            }
+            items={
+              [
+                { label: t.editSite, onSelect: onEdit },
+                a.status === "active"
+                  ? { label: t.pause, onSelect: () => onUpdate({ status: "paused" }) }
+                  : { label: a.status === "archived" ? t.unarchive : t.resume, onSelect: () => onUpdate({ status: "active" }) },
+                ...(a.status !== "archived" ? [{ label: t.archive, onSelect: () => onUpdate({ status: "archived" }) }] : []),
+                ...(!a.site_rejected ? [{ label: t.rejected, onSelect: rejected }] : []),
+                "sep",
+                {
+                  label: t.delete,
+                  danger: true,
+                  onSelect: () => confirmAction(t.confirmDelete(a.email, a.message_count)) && remove.mutate(),
+                },
+              ] satisfies MenuAction[]
+            }
+          />
         </div>
       </div>
       {a.status !== "active" && (

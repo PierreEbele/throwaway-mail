@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { post } from "../../api";
@@ -8,7 +7,6 @@ import { PaperclipIcon } from "../../components/icons";
 import { invalidate } from "../../queries";
 import { timeAgo } from "../../util";
 import { useT } from "../../i18n";
-import { MessageView } from "./MessageView";
 
 export type Box = "inbox" | "archive";
 
@@ -26,9 +24,13 @@ export function MessagesPane({
 }) {
   const qc = useQueryClient();
   const toast = useToast();
-  // ?message=<id> (links from the Quarantine and Failed deliveries pages) opens that message.
-  const [params] = useSearchParams();
-  const [selected, setSelected] = useState<string | null>(params.get("message"));
+  // Opening a message sets ?message=<id>: the reading view (MessageReader) then takes the pane.
+  const [params, setParams] = useSearchParams();
+  const openMessage = (id: string) => {
+    const n = new URLSearchParams(params);
+    n.set("message", id);
+    setParams(n);
+  };
   const t = useT().messages.list;
   const tc = useT().common;
   const bulk = useMutation({
@@ -36,13 +38,12 @@ export function MessagesPane({
     onSuccess: (r) => {
       invalidate(qc, ["messages", a.id], ["address", a.id], ["addresses"]);
       toast(t.updated(r.affected), "success");
-      setSelected(null);
     },
     onError: (e) => toast((e as Error).message, "error"),
   });
   return (
-    <section aria-labelledby="inbox" className="grid gap-4 xl:grid-cols-5">
-      <div className="xl:col-span-2">
+    <section aria-labelledby="inbox">
+      <div>
         <h2 id="inbox" className="sr-only">
           {t.messages}
         </h2>
@@ -54,10 +55,7 @@ export function MessagesPane({
                 role="tab"
                 aria-selected={box === b}
                 className={`rounded-md px-3 py-1 text-sm ${box === b ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"}`}
-                onClick={() => {
-                  setBox(b);
-                  setSelected(null);
-                }}
+                onClick={() => setBox(b)}
               >
                 {b === "inbox" ? t.inbox : t.archive}
               </button>
@@ -103,13 +101,12 @@ export function MessagesPane({
           ) : (
             <EmptyState title={t.archiveEmpty} />
           ))}
-        <ul className="card max-h-[70vh] divide-y divide-zinc-200 overflow-auto dark:divide-zinc-800">
+        <ul className="card divide-y divide-zinc-200 overflow-hidden dark:divide-zinc-800">
           {messages.data?.map((m) => (
             <li key={m.id}>
               <button
-                className={`block w-full px-4 py-3 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100 dark:hover:bg-zinc-800/50 ${selected === m.id ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}
-                onClick={() => setSelected(m.id)}
-                aria-current={selected === m.id}
+                className="block w-full px-4 py-3 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100 dark:hover:bg-zinc-800/50"
+                onClick={() => openMessage(m.id)}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className={`truncate text-sm ${m.read_at ? "" : "font-semibold"}`}>{m.from_name ?? m.from}</span>
@@ -151,13 +148,7 @@ export function MessagesPane({
           ))}
         </ul>
       </div>
-      <div className="card p-4 xl:col-span-3">
-        {selected ? (
-          <MessageView key={selected} id={selected} onGone={() => setSelected(null)} />
-        ) : (
-          <p className="text-sm text-zinc-500">{t.selectHint}</p>
-        )}
-      </div>
+      <p className="mt-2 text-xs text-zinc-500">{t.selectHint}</p>
     </section>
   );
 }

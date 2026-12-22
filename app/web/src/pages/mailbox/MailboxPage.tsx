@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
+import { MessageReader } from "../address/MessageReader";
 import { AddressDetailPage } from "../address/AddressDetailPage";
 import { AddressList } from "./AddressList";
 import { useFolder } from "./shared";
@@ -8,17 +9,21 @@ import { useT } from "../../i18n";
 /** List + reading pane. */
 export function MailboxPage() {
   const { id } = useParams();
+  const [sp] = useSearchParams();
+  const message = sp.get("message");
   const folder = useFolder();
   return (
     <div className="flex h-full min-h-0">
       <div
-        className={`h-full w-full shrink-0 border-r border-zinc-200 md:w-80 lg:w-96 dark:border-zinc-800 ${id ? "hidden md:block" : ""}`}
+        className={`h-full w-full shrink-0 border-r border-zinc-200 lg:w-80 xl:w-96 dark:border-zinc-800 ${id ? "hidden lg:block" : ""}`}
       >
         <AddressList folder={folder} activeId={id} />
       </div>
-      <div className={`h-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto ${id ? "" : "hidden md:block"}`}>
-        {id ? (
-          <div className="p-4 md:p-6">
+      <div className={`h-full min-w-0 flex-1 overflow-x-hidden ${message ? "" : "overflow-y-auto"} ${id ? "" : "hidden lg:block"}`}>
+        {id && message ? (
+          <MessageReader key={id} addressId={id} messageId={message} />
+        ) : id ? (
+          <div className="p-4 sm:p-6">
             <AddressDetailPage key={id} />
           </div>
         ) : (
