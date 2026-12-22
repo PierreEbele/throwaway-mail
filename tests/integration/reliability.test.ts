@@ -77,6 +77,16 @@ describe("backup encryption", () => {
   });
 });
 
+describe("local backups", () => {
+  it("leave only the compressed copy, and clean up temporary files of older versions", async () => {
+    const dir = tmpDir();
+    const t = makeTestApp({ BACKUP_DIR: dir });
+    for (const x of ["shm", "wal"]) fs.writeFileSync(path.join(dir, `.throwaway-20261101-000000.db.tmp-${x}`), "");
+    expect((await runBackup(t.deps)).last_ok).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual([expect.stringMatching(/^throwaway-.*\.db\.gz$/)]);
+  });
+});
+
 describe("off-site backups", () => {
   it("requires every S3 variable and a passphrase", () => {
     expect(() => makeTestApp({ BACKUP_S3_BUCKET: "x" })).toThrow(/BACKUP_S3_ENDPOINT/);

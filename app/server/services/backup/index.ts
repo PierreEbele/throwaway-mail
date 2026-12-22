@@ -81,7 +81,8 @@ async function localBackup(deps: BackupDeps): Promise<{ file: string; gz: Buffer
     fs.writeFileSync(file, gz);
     return { file, gz };
   } finally {
-    fs.rmSync(tmp, { force: true });
+    // Checking the copy (WAL mode) leaves -shm / -wal files next to it.
+    for (const f of [tmp, `${tmp}-shm`, `${tmp}-wal`]) fs.rmSync(f, { force: true });
   }
 }
 
@@ -89,8 +90,10 @@ function pruneLocal(deps: BackupDeps) {
   const dir = deps.config.backupDir;
   const limit = deps.now() - deps.config.BACKUP_KEEP_DAYS * 86400_000;
   for (const f of fs.readdirSync(dir)) {
-    if (!/^throwaway-.*\.db\.gz$/.test(f)) continue;
     const p = path.join(dir, f);
+    // Left by versions before 1.3.1.
+    if (/^\.throwaway-.*\.db\.tmp-(shm|wal)$/.test(f)) fs.rmSync(p, { force: true });
+    if (!/^throwaway-.*\.db\.gz$/.test(f)) continue;
     if (fs.statSync(p).mtimeMs < limit) fs.rmSync(p, { force: true });
   }
 }
