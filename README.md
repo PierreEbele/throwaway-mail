@@ -45,7 +45,7 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
 - Forwarding to one or several verified mailboxes, optionally PGP-encrypted
 - Reply from the alias: answers go out from the disposable address, your real one stays hidden (needs outbound SMTP)
 - Share some addresses or a whole category with people who have no account: a secret link, optionally a password;
-  read-only, no account or cookie for visitors; can be turned off server-wide
+  whole mail or codes only, single-use links, a log of visits; read-only, can be turned off server-wide
 - Panic button, encrypted export, import from SimpleLogin and addy.io
 
 **Integrations**
