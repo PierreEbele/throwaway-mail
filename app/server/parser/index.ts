@@ -58,6 +58,13 @@ export function parseMessage(full: ParseInput): ParseResult {
     const fromHtml = extractCodes({ subject: input.subject, text, emphasized });
     if (fromHtml[0] && (!candidates[0] || fromHtml[0].score > candidates[0].score)) candidates = fromHtml;
   }
+  // Nothing in the body (image-only or unreadable mail): the subject alone may hold the code. Digits only, as a word next to
+  // "code" in a subject is more often a discount.
+  if ((!candidates[0] || candidates[0].score < CODE_THRESHOLD) && input.subject) {
+    const fromSubject = extractCodes({ subject: input.subject, text: input.subject }).filter((c) => c.keyword && /^\d+$/.test(c.value));
+    if (fromSubject[0] && fromSubject[0].score >= CODE_THRESHOLD)
+      candidates = [fromSubject[0], ...candidates.filter((c) => c.value !== fromSubject[0]!.value)];
+  }
   const best = candidates[0] && candidates[0].score >= CODE_THRESHOLD ? candidates[0] : null;
   const alternatives = candidates.filter((c) => c !== best && c.score >= ALTERNATIVE_THRESHOLD).slice(0, 4);
   const links = extractLinks({ text: input.text ?? (input.html ? null : text), html: input.html }).slice(0, 5);

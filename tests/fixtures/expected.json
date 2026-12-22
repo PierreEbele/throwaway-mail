@@ -141,5 +141,8 @@
   },
   "it-receipt-no-code.eml": {
     "code": null
+  },
+  "mjml-zero-font-code.eml": {
+    "code": "274905"
   }
 }

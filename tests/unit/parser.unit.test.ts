@@ -35,6 +35,13 @@ describe("code extraction", () => {
     const html = `<div style="display:none">code 111111</div><p>Your code is <b>222222</b></p>`;
     expect(parseMessage({ html }).code?.value).toBe("222222");
   });
+  it("falls back to the subject when the body has no text", () => {
+    const html = '<img src="https://ex.test/a.png">';
+    expect(parseMessage({ subject: "Example confirmation code: 274-905", html }).code?.value).toBe("274905");
+    expect(parseMessage({ subject: "274905 is your code" }).code?.value).toBe("274905");
+    expect(parseMessage({ subject: "20% off with code SAVE20", html }).code).toBeNull();
+    expect(parseMessage({ subject: "Order number: 482913", html }).code).toBeNull();
+  });
   it("prefers the keyword-adjacent candidate over others", () => {
     const r = parseMessage({ text: "Ticket 4821 opened.\nYour login code: 739201\nValid 10 minutes." });
     expect(r.code?.value).toBe("739201");
@@ -63,6 +70,20 @@ describe("html to text", () => {
   it("drops style, script and hidden blocks", () => {
     const t = htmlToText(`<style>.a{}</style><script>x()</script><span style="display: none">hidden</span><p>Visible</p>`);
     expect(t).toBe("Visible");
+  });
+  it("keeps readable text inside zero-size layout cells", () => {
+    const cell = (inner: string) => `<table><tr><td style="font-size:0px;padding:0">${inner}</td></tr></table>`;
+    expect(htmlToText(cell('<div style="font-size:13px"><p>Visible</p></div>'))).toBe("Visible");
+    expect(htmlToText(cell(cell('<p style="font:700 26px/1 Arial">Visible</p>')))).toBe("Visible");
+  });
+  it("still drops zero-size text", () => {
+    const visible = '<p style="font-size:14px">Visible</p>';
+    expect(htmlToText(`${visible}<div style="font-size:0">hidden</div>`)).toBe("Visible");
+    expect(htmlToText(`${visible}<div style="font-size:0"><span style="font-size:1em">hidden</span></div>${visible}`)).not.toContain(
+      "hidden",
+    );
+    expect(htmlToText(`${visible}<div style="font-size:0px"><p style="display:none;font-size:14px">hidden</p>x</div>`)).toBe("Visible");
+    expect(htmlToText(`<div style="display:none">${visible}</div>`)).toBe("");
   });
 });
 

@@ -2,10 +2,25 @@ import sanitizeHtml from "sanitize-html";
 import { convert } from "html-to-text";
 
 const HIDDEN_STYLE_RE =
-  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|(?:max-)?height\s*:\s*0(?:px)?\s*(?:!important)?\s*(?:;|$)|font-size\s*:\s*0(?:px)?\s*(?:;|$)|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$))/i;
+  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|(?:max-)?height\s*:\s*0(?:px)?\s*(?:!important)?\s*(?:;|$)|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$))/i;
+
+const ZERO_FONT_RE = /(?:^|;)\s*font-size\s*:\s*0(?:px)?\s*(?:;|$)/i;
+/** An absolute font size: unlike em or %, it is readable even inside a zero-size parent. */
+const ABSOLUTE_FONT_RE = /(?:^|;)\s*font(?:-size)?\s*:[^;]{0,80}?(\d{1,4}(?:\.\d{1,4})?)(px|pt|rem)/i;
+const MIN_READABLE_PX = 6;
+
+function setsReadableFont(style: string): boolean {
+  const m = ABSOLUTE_FONT_RE.exec(style);
+  if (!m) return false;
+  const unit = m[2]!.toLowerCase();
+  return parseFloat(m[1]!) * (unit === "rem" ? 16 : unit === "pt" ? 1.33 : 1) >= MIN_READABLE_PX;
+}
 
 /** Remove scripts, styles, head and visually hidden elements (preheaders, tracking text). */
 export function stripHidden(html: string): string {
+  // Positions in the output of the elements that set a readable font size. Many templates (MJML) put font-size:0 on their
+  // layout cells and restore it on the text inside: such a cell is not hidden. Elements are filtered children first.
+  const readable: number[] = [];
   return sanitizeHtml(html, {
     allowedTags: false,
     allowedAttributes: false,
@@ -13,8 +28,14 @@ export function stripHidden(html: string): string {
     nonTextTags: ["script", "style", "textarea", "option", "noscript", "title", "head"],
     exclusiveFilter: (frame) => {
       const style = frame.attribs?.style ?? "";
-      if (style && HIDDEN_STYLE_RE.test(style)) return true;
-      if ("hidden" in (frame.attribs ?? {})) return true;
+      const start = frame.tagPosition;
+      const readableInside = readable.length > 0 && readable[readable.length - 1]! > start;
+      const hidden =
+        (style && (HIDDEN_STYLE_RE.test(style) || (ZERO_FONT_RE.test(style) && !readableInside))) || "hidden" in (frame.attribs ?? {});
+      // Forget what is inside: it is either removed with this element or summed up by its own position.
+      while (readable.length && readable[readable.length - 1]! >= start) readable.pop();
+      if (hidden) return true;
+      if (readableInside || setsReadableFont(style)) readable.push(start);
       return false;
     },
   });
