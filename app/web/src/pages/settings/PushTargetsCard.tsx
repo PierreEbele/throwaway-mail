@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, patch, post } from "../../api";
-import type { NotifyKind, NotifyTarget, WebhookDelivery } from "../../types";
+import type { NotifyTarget, WebhookDelivery } from "../../types";
+import { ChannelDialog } from "./ChannelDialog";
 import { Badge, CopyButton, ErrorText, confirmAction, useToast } from "../../components/ui";
 import { invalidate } from "../../queries";
 import { timeAgo } from "../../util";
@@ -57,43 +58,14 @@ export function PushTargetsCard() {
   const toast = useToast();
   const tr = useT().push;
   const EVENT_LABELS = tr.events;
-  const KIND_HELP: Record<NotifyKind, string> = tr.kindHelp;
+  const tch = useT().channels;
   const list = useQuery({
     queryKey: ["notify-targets"],
     queryFn: () => get<{ targets: NotifyTarget[] }>("/v1/notify-targets").then((r) => r.targets),
   });
-  const [kind, setKind] = useState<NotifyKind>("ntfy");
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [token, setToken] = useState("");
-  const [chat, setChat] = useState("");
-  const [events, setEvents] = useState<string[]>([
-    "code.received",
-    "leak.detected",
-    "address.expiring",
-    "address.burned",
-    "address.rotated",
-  ]);
+  // undefined: closed; null: new channel; a target: editing it.
+  const [editing, setEditing] = useState<NotifyTarget | null | undefined>(undefined);
   const refresh = () => invalidate(qc, ["notify-targets"]);
-  const add = useMutation({
-    mutationFn: () =>
-      post("/v1/notify-targets", {
-        kind,
-        name: name || kind,
-        url: url || undefined,
-        token: token || undefined,
-        chat_id: chat || undefined,
-        events,
-      }),
-    onSuccess: () => {
-      refresh();
-      setName("");
-      setUrl("");
-      setToken("");
-      setChat("");
-      toast(tr.added, "success");
-    },
-  });
   const enablePush = useMutation({
     mutationFn: () => subscribeThisDevice(["code.received", "leak.detected", "address.expiring", "address.burned", "address.rotated"]),
     onSuccess: () => {
@@ -120,7 +92,7 @@ export function PushTargetsCard() {
       {(list.data ?? []).map((t) => (
         <div key={t.id} className="rounded border border-zinc-200 p-2 dark:border-zinc-800">
           <div className="flex flex-wrap items-center gap-2">
-            <strong>{t.name}</strong> <Badge value={t.kind} />
+            <strong>{t.name}</strong> <Badge value="user">{tch.kinds[t.kind] ?? t.kind}</Badge>
             {!t.enabled && <Badge value="paused" />}
             {t.paused_at && (
               <span className="text-xs text-red-600">
@@ -133,6 +105,9 @@ export function PushTargetsCard() {
             <span className="ml-auto flex gap-1">
               <button className="btn-ghost px-2 py-0.5 text-xs" onClick={() => test(t)}>
                 {tr.test}
+              </button>
+              <button className="btn-ghost px-2 py-0.5 text-xs" onClick={() => setEditing(t)}>
+                {tch.edit}
               </button>
               <button
                 className="btn-ghost px-2 py-0.5 text-xs"
@@ -149,6 +124,10 @@ export function PushTargetsCard() {
             </span>
           </div>
           <p className="mt-1 text-xs text-zinc-500">
+            {t.scope ? tch.scopeSummary(t.scope.category_ids?.length ?? 0, t.scope.address_ids?.length ?? 0) : tch.scopeSummaryAll}
+            {t.codes_only && ` · ${tch.codesOnlyShort}`}
+            {(t.title_template || t.body_template) && ` · ${tch.custom}`}
+            {" · "}
             {t.events.map((e) => EVENT_LABELS[e] ?? e).join(", ")}
             {t.last_error ? (
               <span className="text-red-600">{tr.lastError(t.last_error)}</span>
@@ -165,71 +144,12 @@ export function PushTargetsCard() {
           )}
         </div>
       ))}
-      <form
-        className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          add.mutate();
-        }}
-      >
-        <div className="flex gap-2">
-          <label className="sr-only" htmlFor="nt-kind">
-            {tr.service}
-          </label>
-          <select id="nt-kind" className="input w-auto" value={kind} onChange={(e) => setKind(e.target.value as NotifyKind)}>
-            <option value="ntfy">ntfy</option>
-            <option value="gotify">Gotify</option>
-            <option value="telegram">Telegram</option>
-            <option value="webhook">Webhook</option>
-          </select>
-          <label className="sr-only" htmlFor="nt-name">
-            {tr.name}
-          </label>
-          <input id="nt-name" className="input" placeholder={tr.namePlaceholder} value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <p className="text-xs text-zinc-500">{KIND_HELP[kind]}</p>
-        {kind !== "telegram" && (
-          <input aria-label="URL" className="input" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} required />
-        )}
-        {kind !== "webhook" && (
-          <input
-            aria-label={tr.token}
-            className="input"
-            type="password"
-            placeholder={kind === "ntfy" ? tr.tokenOptional : tr.token}
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            required={kind !== "ntfy"}
-          />
-        )}
-        {kind === "telegram" && (
-          <input
-            aria-label={tr.chatId}
-            className="input"
-            placeholder={tr.chatId}
-            value={chat}
-            onChange={(e) => setChat(e.target.value)}
-            required
-          />
-        )}
-        <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
-          <legend className="sr-only">{tr.eventsLegend}</legend>
-          {Object.entries(EVENT_LABELS).map(([k, label]) => (
-            <label key={k} className="flex items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
-                checked={events.includes(k)}
-                onChange={(e) => setEvents(e.target.checked ? [...events, k] : events.filter((x) => x !== k))}
-              />{" "}
-              {label}
-            </label>
-          ))}
-        </fieldset>
-        <ErrorText error={add.error} />
-        <button className="btn-primary" disabled={add.isPending || !events.length}>
-          {tr.add}
+      <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        <button className="btn-primary" onClick={() => setEditing(null)}>
+          + {tch.newChannel}
         </button>
-      </form>
+      </div>
+      {editing !== undefined && <ChannelDialog key={editing?.id ?? "new"} open onClose={() => setEditing(undefined)} target={editing} />}
     </div>
   );
 }

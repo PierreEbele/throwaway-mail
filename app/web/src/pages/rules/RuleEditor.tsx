@@ -10,13 +10,15 @@ import { useCategories } from "../mailbox/shared";
 import { actionLabels, defaultAction, defaultCondition } from "./describe";
 import { useT } from "../../i18n";
 import { ConditionRow } from "./ConditionRow";
-import { useAddresses, type Draft } from "./shared";
+import { useAddresses, useChannels, type Draft } from "./shared";
 
 export function RuleEditor({ draft, onDone }: { draft: Draft; onDone: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const cats = useCategories();
   const dests = useDestinations();
+  const channels = useChannels();
+  const tch = useT().channels;
   const addrs = useAddresses();
   const [d, setD] = useState<Draft>(draft);
   const t = useT().rules.editor;
@@ -178,6 +180,26 @@ export function RuleEditor({ draft, onDone }: { draft: Draft; onDone: () => void
                   </option>
                 ))}
               </select>
+            )}
+            {a.type === "notify" && (
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                {!channels.data?.length && <span className="text-xs text-zinc-500">{tch.notifyNoChannel}</span>}
+                {channels.data?.map((x) => (
+                  <label key={x.id} className="flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={a.target_ids.includes(x.id)}
+                      onChange={(e) =>
+                        setAct(i, {
+                          type: "notify",
+                          target_ids: e.target.checked ? [...a.target_ids, x.id] : a.target_ids.filter((y) => y !== x.id),
+                        })
+                      }
+                    />
+                    {x.name}
+                  </label>
+                ))}
+              </span>
             )}
             {a.type === "set_category" && (
               <select

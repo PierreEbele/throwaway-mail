@@ -32,6 +32,7 @@ export function defaultCondition(type: RuleCondition["type"]): RuleCondition {
 export function defaultAction(type: RuleAction["type"]): RuleAction {
   if (type === "forward_to") return { type, destination_id: "" };
   if (type === "set_category") return { type, category_id: "" };
+  if (type === "notify") return { type, target_ids: [] };
   return { type };
 }
 
@@ -67,8 +68,12 @@ export function describeCondition(c: RuleCondition, names: { category: (id: stri
   }
 }
 
-export function describeAction(a: RuleAction, names: { category: (id: string) => string; destination: (id: string) => string }) {
+export function describeAction(
+  a: RuleAction,
+  names: { category: (id: string) => string; destination: (id: string) => string; channel?: (id: string) => string },
+) {
   const t = msg().rules;
+  if (a.type === "notify") return msg().channels.ruleNotifyDescribe(a.target_ids.map((id) => names.channel?.(id) ?? id).join(", "));
   if (a.type === "forward_to") return t.describe.forwardTo(names.destination(a.destination_id));
   if (a.type === "set_category") return t.describe.moveTo(names.category(a.category_id));
   return (t.actionsShort as Record<RuleAction["type"], string>)[a.type];

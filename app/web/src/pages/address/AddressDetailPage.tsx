@@ -18,6 +18,7 @@ import { ProtectionCard } from "./ProtectionCard";
 import { RepliesCard } from "./RepliesCard";
 import { SendersCard } from "./SendersCard";
 import { StatsCard } from "./StatsCard";
+import { NotifyCard } from "./NotifyCard";
 
 export function AddressDetailPage() {
   const { id = "" } = useParams();
@@ -76,6 +77,7 @@ export function AddressDetailPage() {
           <StatsCard id={a.id} />
           <SendersCard a={a} />
         </div>
+        <NotifyCard a={a} />
         {!a.is_unassigned && <RepliesCard a={a} onChange={onUpdate} />}
       </section>
       <EditSiteDialog address={a} open={editing} onClose={() => setEditing(false)} />

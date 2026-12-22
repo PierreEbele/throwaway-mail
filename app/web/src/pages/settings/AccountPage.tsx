@@ -11,6 +11,7 @@ import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 import { PasskeysCard } from "./PasskeysCard";
 import { PushTargetsCard } from "./PushTargetsCard";
+import { QuietHoursCard } from "./QuietHoursCard";
 import { SmtpPasswordsCard } from "./SmtpPasswordsCard";
 import { AddressSettingsCard } from "./AddressSettingsCard";
 import { LanguageCard } from "./LanguageCard";
@@ -37,6 +38,7 @@ export function AccountPage() {
       <AddressSettingsCard />
       <NotificationsCard />
       <PushTargetsCard />
+      <QuietHoursCard />
       <SmtpPasswordsCard />
       <DirectoriesCard />
       <PanicCard />

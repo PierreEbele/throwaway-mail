@@ -27,6 +27,7 @@ export const rules = area(
       block_sender: "Block this sender's domain from now on",
       pause_address: "Pause the address",
       stop: "Stop: ignore the rules below",
+      notify: "Notify on a channel (even if the address is muted)",
     },
     /** Short form of each action, used in the rule summary. */
     actionsShort: {
@@ -39,6 +40,7 @@ export const rules = area(
       block_sender: "block this sender's domain from now on",
       pause_address: "pause the address",
       stop: "stop",
+      notify: "notify",
     },
     auth: { any: "any check (SPF, DKIM or DMARC)", spf: "SPF", dkim: "DKIM", dmarc: "DMARC" },
     describe: {
@@ -210,6 +212,7 @@ export const rules = area(
       block_sender: "Bloquer désormais le domaine de cet expéditeur",
       pause_address: "Mettre l’adresse en pause",
       stop: "Arrêter : ignorer les règles suivantes",
+      notify: "Notifier sur un canal (même si l’adresse est muette)",
     },
     actionsShort: {
       block: "le bloquer",
@@ -221,6 +224,7 @@ export const rules = area(
       block_sender: "bloquer désormais le domaine de cet expéditeur",
       pause_address: "mettre l’adresse en pause",
       stop: "arrêter",
+      notify: "notifier",
     },
     auth: { any: "n’importe quel contrôle (SPF, DKIM ou DMARC)", spf: "SPF", dkim: "DKIM", dmarc: "DMARC" },
     describe: {

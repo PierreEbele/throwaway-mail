@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { del, patch, post } from "../../api";
-import type { Category, CategoryColor } from "../../types";
+import { del, patch, post, put } from "../../api";
+import type { Category, CategoryColor, NotifyChoice } from "../../types";
+import { NotifyChoiceField } from "../../components/NotifyChoiceField";
 import { ErrorText, Modal, confirmAction, useToast } from "../../components/ui";
 import { invalidate } from "../../queries";
 import { COLORS, DOT } from "./shared";
@@ -18,6 +19,18 @@ export function CategoryDialog({ open, onClose, category }: { open: boolean; onC
   const [autoMatch, setAutoMatch] = useState("");
   const [retention, setRetention] = useState("");
   const [pinned, setPinned] = useState(false);
+  const [notify, setNotify] = useState<NotifyChoice>(category?.notify ?? { mode: "default" });
+  const tn = useT().channels;
+  const saveNotify = (v: NotifyChoice) => {
+    setNotify(v);
+    put(`/v1/categories/${category!.id}/notify`, v).then(
+      () => {
+        invalidate(qc, ["categories"]);
+        toast(tn.notifySaved, "success");
+      },
+      (e: Error) => toast(e.message, "error"),
+    );
+  };
   const t = useT().menus.category;
   const tc = useT().common;
   useEffect(() => {
@@ -28,6 +41,7 @@ export function CategoryDialog({ open, onClose, category }: { open: boolean; onC
       setHidden(category?.hidden ?? false);
       setAutoMatch(category?.auto_match ?? "");
       setRetention(category?.retention_days ? String(category.retention_days) : "");
+      setNotify(category?.notify ?? { mode: "default" });
     }
   }, [open, category]);
   const done = () => {
@@ -125,6 +139,12 @@ export function CategoryDialog({ open, onClose, category }: { open: boolean; onC
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> {t.hide}
           </label>
+        )}
+        {category && (
+          <fieldset>
+            <legend className="label">{tn.notifyTitle}</legend>
+            <NotifyChoiceField name="category-notify" value={notify} onChange={saveNotify} />
+          </fieldset>
         )}
         <ErrorText error={save.error ?? remove.error} />
         <div className="flex items-center justify-between gap-2">

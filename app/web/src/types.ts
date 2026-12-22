@@ -65,6 +65,7 @@ export interface Address {
   no_mail_warning?: boolean;
   /** Only on single-address responses: the user reported that the site rejected this address. */
   site_rejected?: boolean;
+  notify: NotifyChoice;
 }
 export type CategoryColor = "zinc" | "red" | "orange" | "amber" | "green" | "teal" | "blue" | "indigo" | "violet" | "pink";
 export interface Share {
@@ -78,6 +79,8 @@ export interface Share {
   expires_at: number | null;
   created_at: number;
 }
+/** Which channels notify an address / a category's addresses. */
+export type NotifyChoice = { mode: "default" | "mute" | "only"; target_ids?: string[] };
 export interface Category {
   id: string;
   name: string;
@@ -88,6 +91,7 @@ export interface Category {
   retention_days: number | null;
   position: number;
   created_at: number;
+  notify: NotifyChoice;
   address_count: number;
   unread_count: number;
 }
@@ -253,7 +257,14 @@ export interface LeakGroup {
   senders: string[];
   addresses: Address[];
 }
-export type NotifyKind = "ntfy" | "gotify" | "telegram" | "webhook" | "webpush";
+export type NotifyKind = "ntfy" | "gotify" | "telegram" | "webhook" | "webpush" | "apprise" | "discord" | "slack" | "pushover" | "email";
+export type NotifyLevel = "min" | "low" | "default" | "high" | "urgent";
+export interface QuietHours {
+  enabled: boolean;
+  start: string;
+  end: string;
+  tz: string;
+}
 export interface NotifyTarget {
   id: string;
   kind: NotifyKind;
@@ -263,6 +274,12 @@ export interface NotifyTarget {
   has_token: boolean;
   secret: string | null;
   events: string[];
+  title_template: string | null;
+  body_template: string | null;
+  options: { priorities?: Partial<Record<string, NotifyLevel>>; sound?: string; tags?: string };
+  scope: { category_ids?: string[]; address_ids?: string[] } | null;
+  codes_only: boolean;
+  group_seconds: number;
   enabled: boolean;
   last_ok_at: number | null;
   last_error: string | null;
@@ -328,7 +345,8 @@ export type RuleAction =
   | { type: "mark_read" }
   | { type: "block_sender" }
   | { type: "pause_address" }
-  | { type: "stop" };
+  | { type: "stop" }
+  | { type: "notify"; target_ids: string[] };
 export interface Rule {
   id: string;
   name: string;
