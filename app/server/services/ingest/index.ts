@@ -2,7 +2,17 @@ import { createHash } from "node:crypto";
 import PostalMime from "postal-mime";
 import { and, eq, gt } from "drizzle-orm";
 import type { Deps } from "../../context.js";
-import { addresses, domains, extractedItems, messageRaw, messages, type Address, type Message } from "../../db/schema.js";
+import {
+  addresses,
+  domains,
+  extractedItems,
+  messageAttachments,
+  messageRaw,
+  messages,
+  type Address,
+  type Message,
+} from "../../db/schema.js";
+import { attachmentRows, MAX_ATTACHMENTS, trimAttachments } from "../attachments.js";
 import { applyAddressEffects, emptyEffect, evaluate, recordMatches, rulesFor } from "../rules/engine.js";
 import type { RuleEffect } from "../rules/types.js";
 import { newId } from "../../lib/crypto.js";
@@ -214,6 +224,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     emitBlocked(deps, address, rcpt.full, from, "sender_not_site");
     return { action: "reject", reason: "sender_not_site" };
   }
+  const kept = attachmentRows(deps, id, email.attachments, now);
   deps.db.transaction((tx) => {
     tx.insert(messages)
       .values({
@@ -243,7 +254,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
         bodyHash,
         attachmentsJson: email.attachments.length
           ? JSON.stringify(
-              email.attachments.slice(0, 50).map((a) => ({
+              email.attachments.slice(0, MAX_ATTACHMENTS).map((a) => ({
                 filename: a.filename ?? null,
                 mime_type: a.mimeType,
                 size: typeof a.content === "string" ? a.content.length : a.content.byteLength,
@@ -263,6 +274,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
       tx.insert(messageRaw)
         .values({ messageId: id, raw: Buffer.from(input.raw), keepUntil: effect.quarantine ? null : now + RAW_KEEP_MS })
         .run();
+    for (const row of kept) tx.insert(messageAttachments).values(row).run();
     const items = [
       ...(parsed.code ? [parsed.code] : []).concat(parsed.alternatives).map((c, i) => ({
         id: newId("itm"),
@@ -289,6 +301,8 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     tx.update(addresses).set({ lastMessageAt: now }).where(eq(addresses.id, address.id)).run();
     if (leak) recordLeak(tx, address, email.from!.address!.toLowerCase(), now);
   });
+
+  if (kept.length) trimAttachments(deps);
 
   log.info("stored message", {
     message_id: id,

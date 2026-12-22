@@ -145,9 +145,12 @@ export function messageSummaryOut(m: Message, items: ExtractedItem[]) {
   };
 }
 
-export function messageOut(m: Message, items: ExtractedItem[]) {
+export function messageOut(m: Message, items: ExtractedItem[], kept: Map<number, string> = new Map()) {
+  const summary = messageSummaryOut(m, items);
   return {
-    ...messageSummaryOut(m, items),
+    ...summary,
+    /** id: to download the content, null when it is not kept. */
+    attachments: summary.attachments.map((a, i) => ({ ...a, id: kept.get(i) ?? null })),
     envelope_from: m.envelopeFrom,
     envelope_to: m.envelopeTo,
     forward_to: m.forwardTo,

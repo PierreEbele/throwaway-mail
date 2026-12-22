@@ -60,6 +60,8 @@ export interface Attachment {
   mime_type: string;
   size: number;
   inline: boolean;
+  /** For `messages.attachment()`; null when the server does not keep the content. Only on a full message. */
+  id?: string | null;
 }
 
 export interface MessageSummary {

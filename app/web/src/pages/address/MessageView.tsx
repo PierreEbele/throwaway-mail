@@ -187,8 +187,19 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
           {m.attachments
             .filter((x) => !x.inline)
             .map((x, i) => (
-              <li key={i} className="rounded border border-zinc-200 px-2 py-1 dark:border-zinc-700" title={tm.attachmentsTitle}>
-                <PaperclipIcon /> {x.filename ?? tm.unnamed}{" "}
+              <li
+                key={i}
+                className="rounded border border-zinc-200 px-2 py-1 dark:border-zinc-700"
+                title={x.id ? undefined : tm.attachmentsTitle}
+              >
+                <PaperclipIcon />{" "}
+                {x.id ? (
+                  <a href={`/v1/messages/${m.id}/attachments/${x.id}`} download className="underline" title={tm.download}>
+                    {x.filename ?? tm.unnamed}
+                  </a>
+                ) : (
+                  (x.filename ?? tm.unnamed)
+                )}{" "}
                 <span className="text-zinc-500">
                   · {x.mime_type} · {formatSize(x.size)}
                 </span>

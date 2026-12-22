@@ -19,6 +19,13 @@ export class Messages {
     return this.update(id, { read: true }, opts);
   }
 
+  /** Content of an attachment, when the server keeps them (`message.attachments[i].id` is not null). */
+  async attachment(id: string, attachmentId: string, opts?: RequestOptions): Promise<Uint8Array> {
+    const path = `/v1/messages/${seg(id)}/attachments/${seg(attachmentId)}`;
+    const res = await this.http.raw({ method: "GET", path, accept: "*/*", ...opts });
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
   async delete(id: string, opts?: RequestOptions): Promise<void> {
     await this.http.delete(`/v1/messages/${seg(id)}`, opts);
   }

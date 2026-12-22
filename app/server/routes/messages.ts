@@ -2,8 +2,9 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQL } 
 import { z } from "zod";
 import type { Ctx, ApiRouter } from "../lib/http.js";
 import { parseTimestamp } from "../lib/http.js";
-import { messages } from "../db/schema.js";
+import { messageAttachments, messages } from "../db/schema.js";
 import { badRequest, notFound } from "../lib/errors.js";
+import { attachmentDisposition, keptAttachments } from "../services/attachments.js";
 import { itemsOut, messageOut, messageSummaryOut } from "../services/serialize.js";
 import { itemsFor, ownedAddress } from "../services/addresses.js";
 
@@ -62,7 +63,38 @@ export function registerMessages(r: ApiRouter) {
     (c) => {
       const d = c.get("deps");
       const m = ownedMessage(c);
-      return c.json({ message: messageOut(m, itemsFor(d, [m.id]).get(m.id) ?? []) });
+      return c.json({ message: messageOut(m, itemsFor(d, [m.id]).get(m.id) ?? [], keptAttachments(d, m.id)) });
+    },
+  );
+
+  r.add(
+    {
+      method: "get",
+      path: "/v1/messages/:id/attachments/:aid",
+      summary: "Download an attachment kept by the server",
+      description:
+        "Only when ATTACHMENTS_KEEP_DAYS is set. The id comes from GET /v1/messages/:id (attachments[].id, null when the content is not kept).",
+      tags: ["messages"],
+      auth: "user",
+      responses: { 200: "The file, always as application/octet-stream" },
+    },
+    (c) => {
+      const d = c.get("deps");
+      const m = ownedMessage(c);
+      const a = d.db
+        .select()
+        .from(messageAttachments)
+        .where(and(eq(messageAttachments.id, c.req.param("aid")!), eq(messageAttachments.messageId, m.id)))
+        .get();
+      if (!a) throw notFound("Attachment");
+      const info = (JSON.parse(m.attachmentsJson ?? "[]") as Array<{ filename: string | null }>)[a.position];
+      // Never the sender's type: the browser must save the file, not open it on this origin.
+      return c.body(new Uint8Array(a.content), 200, {
+        "content-type": "application/octet-stream",
+        "content-disposition": attachmentDisposition(info?.filename ?? null),
+        "x-content-type-options": "nosniff",
+        "cache-control": "private, no-store",
+      });
     },
   );
 

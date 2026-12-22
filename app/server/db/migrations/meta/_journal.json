@@ -50,6 +50,13 @@
       "when": 1797931533661,
       "tag": "0006_held_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797931632747,
+      "tag": "0007_attachments",
+      "breakpoints": true
     }
   ]
 }

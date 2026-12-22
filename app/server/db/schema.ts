@@ -370,7 +370,7 @@ export const messages = sqliteTable(
     forwardTo: text("forward_to"),
     /** sha256 of sender + subject + body: deduplicates retried deliveries of mail without a Message-ID. */
     bodyHash: text("body_hash"),
-    /** JSON [{filename, mime_type, size}] — attachments are not stored, only described. */
+    /** JSON [{filename, mime_type, size, inline}]: the description; the content, if kept, is in message_attachments. */
     attachmentsJson: text("attachments_json"),
     /** Tracking pixels and tracking link parameters removed from the stored HTML. */
     trackersRemoved: integer("trackers_removed").notNull().default(0),
@@ -727,6 +727,24 @@ export const messageRaw = sqliteTable("message_raw", {
   /** Deleted after this time (null: kept as long as the message is quarantined). */
   keepUntil: integer("keep_until"),
 });
+
+/** Attachments kept for download, only when ATTACHMENTS_KEEP_DAYS is set. */
+export const messageAttachments = sqliteTable(
+  "message_attachments",
+  {
+    id: text("id").primaryKey(),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    /** Index in messages.attachments_json, which has the name and type. */
+    position: integer("position").notNull(),
+    size: integer("size").notNull(),
+    at: integer("at").notNull(),
+    // Last: SQLite then reads the other columns without loading the content.
+    content: blob("content", { mode: "buffer" }).notNull(),
+  },
+  (t) => [uniqueIndex("message_attachments_uq").on(t.messageId, t.position), index("message_attachments_at_idx").on(t.at)],
+);
 
 /** Forwards that failed or were refused, with a plain-English reason. */
 export const deliveryFailures = sqliteTable(

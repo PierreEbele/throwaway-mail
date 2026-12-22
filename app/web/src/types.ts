@@ -127,7 +127,7 @@ export interface MessageSummary {
   preview: string;
   code: string | null;
   has_links: boolean;
-  attachments: Array<{ filename: string | null; mime_type: string; size: number; inline: boolean }>;
+  attachments: Array<{ filename: string | null; mime_type: string; size: number; inline: boolean; id?: string | null }>;
   trackers_removed: number;
   auth_warning: "auth_failed" | "lookalike" | null;
   is_bulk: boolean;

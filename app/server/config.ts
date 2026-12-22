@@ -27,6 +27,12 @@ const EnvSchema = z.object({
   CF_ACCOUNT_ID: z.string().default(""),
   WORKER_NAME: z.string().default("throwaway-mail-ingest"),
   RETENTION_DAYS: z.coerce.number().int().min(0).default(30),
+  /** Keep attachments this many days so they can be downloaded (0: only their name, type and size). */
+  ATTACHMENTS_KEEP_DAYS: z.coerce.number().int().min(0).default(0),
+  /** Kept per mail, in MB; what goes over is only listed. */
+  ATTACHMENTS_MAX_MB: z.coerce.number().positive().default(10),
+  /** Kept for the whole server, in MB; the oldest are removed first. */
+  ATTACHMENTS_TOTAL_MB: z.coerce.number().positive().default(500),
   /** Enables GET /metrics (Prometheus) for clients sending Authorization: Bearer <METRICS_TOKEN>. */
   METRICS_TOKEN: z.string().min(16).optional(),
   COOKIE_SECURE: z.string().optional(),
