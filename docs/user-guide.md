@@ -360,3 +360,8 @@ _Install app_; Android: _Add to Home screen_ / _Install_; iPhone/iPad: Safari ‚Ü
 then opens in its own window with its icon. The service worker only caches the application itself (HTML, scripts,
 icons) so it starts fast; addresses, mail and codes always come from the server and are never stored by it. On a
 phone the address list and an address page are two screens: tap an address to open it, _‚Üê Back_ to return.
+
+**Create an address from another app** (Android, and Chrome or Edge on a computer): with the app installed, use _Share_ on
+a page in your browser and choose _Throwaway_. The _New address_ dialog opens with the site filled in; only the site's
+address is kept, not the page's. A long press on the app's icon also offers _New address_. Safari does not let web apps
+receive shares, so this is not available on iPhone and iPad.

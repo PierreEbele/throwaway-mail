@@ -16,11 +16,21 @@ import { useT } from "../../i18n";
 
 /** Middle pane: the addresses of a folder. */
 export function AddressList({ folder, activeId }: { folder: string; activeId?: string }) {
-  const [sp] = useSearchParams();
+  const [sp, setSp] = useSearchParams();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [domain, setDomain] = useState("");
   const [creating, setCreating] = useState(false);
+  const [sharedSite, setSharedSite] = useState<{ name: string; url: string }>();
+  // Opened from /new (a site shared to the installed app): the dialog, then a clean address bar.
+  useEffect(() => {
+    if (!sp.has("new")) return;
+    setSharedSite({ name: sp.get("site_name") ?? "", url: sp.get("site_url") ?? "" });
+    setCreating(true);
+    const rest = new URLSearchParams(sp);
+    for (const k of ["new", "site_name", "site_url"]) rest.delete(k);
+    setSp(rest, { replace: true });
+  }, [sp, setSp]);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const searches = useSavedSearches();
   const smart = folder.startsWith("smart:") ? searches.data?.find((x) => x.id === folder.slice(6)) : undefined;
@@ -305,7 +315,15 @@ export function AddressList({ folder, activeId }: { folder: string; activeId?: s
           ))}
         </ul>
       </div>
-      <NewAddressDialog open={creating} onClose={() => setCreating(false)} defaultCategory={byId.has(folder) ? folder : undefined} />
+      <NewAddressDialog
+        open={creating}
+        onClose={() => {
+          setCreating(false);
+          setSharedSite(undefined);
+        }}
+        site={sharedSite}
+        defaultCategory={byId.has(folder) ? folder : undefined}
+      />
       <StaleDialog open={reviewStale} onClose={() => setReviewStale(false)} items={stale.data ?? []} />
       {menu && (
         <AddressMenu

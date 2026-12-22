@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
 import { AuthProvider, LiveEvents, useAuth } from "./auth";
@@ -27,6 +27,7 @@ import { SharesPage } from "./pages/settings/SharesPage";
 import { SharedPage } from "./pages/share/SharedPage";
 import { ApiError } from "./api";
 import { I18nProvider } from "./i18n";
+import { siteFromShare } from "./siteFromShare";
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -48,6 +49,13 @@ function PublicOnly({ children }: { children: ReactNode }) {
   if (loading) return <Spinner />;
   if (user) return <Navigate to="/" replace />;
   return <>{children}</>;
+}
+
+/** Target of the system share sheet (manifest share_target) and of the "New address" shortcut. */
+function NewFromShare() {
+  const [sp] = useSearchParams();
+  const site = siteFromShare({ title: sp.get("title"), text: sp.get("text"), url: sp.get("url") });
+  return <Navigate to={`/?${new URLSearchParams({ new: "1", site_name: site.name, site_url: site.url })}`} replace />;
 }
 
 function App() {
@@ -75,6 +83,14 @@ function App() {
         element={
           <Protected bare>
             <MailboxPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/new"
+        element={
+          <Protected bare>
+            <NewFromShare />
           </Protected>
         }
       />

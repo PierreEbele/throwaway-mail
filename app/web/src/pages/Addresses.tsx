@@ -26,7 +26,18 @@ export function useDestinations() {
   });
 }
 
-export function NewAddressDialog({ open, onClose, defaultCategory }: { open: boolean; onClose: () => void; defaultCategory?: string }) {
+export function NewAddressDialog({
+  open,
+  onClose,
+  defaultCategory,
+  site,
+}: {
+  open: boolean;
+  onClose: () => void;
+  defaultCategory?: string;
+  /** Prefilled site (shared from another app). */
+  site?: { name: string; url: string };
+}) {
   const domains = useDomains();
   const dests = useDestinations();
   const active = (domains.data ?? []).filter((d) => d.status === "active");
@@ -54,8 +65,14 @@ export function NewAddressDialog({ open, onClose, defaultCategory }: { open: boo
       setForward(false);
       setExpiresDays("");
       setMaxMessages("");
-    } else setCategoryId(defaultCategory ?? "");
-  }, [open, defaultCategory]);
+    } else {
+      setCategoryId(defaultCategory ?? "");
+      if (site) {
+        setSiteName(site.name);
+        setSiteUrl(site.url);
+      }
+    }
+  }, [open, defaultCategory, site]);
   // "Automatic": the server applies the domain choice and skips domains this site is known to reject.
   const [siteQuery, setSiteQuery] = useState({ name: "", url: "" });
   // Defaults from Account -> New addresses, shown so they can be changed or cleared for this address.
