@@ -2,8 +2,9 @@ import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
 import type { Deps } from "../context.js";
-import { addresses, categories, domains, notifyTargets, users, type NotifyTarget } from "../db/schema.js";
+import { addresses, categories, domains, heldNotifications, notifyTargets, users, type NotifyTarget } from "../db/schema.js";
 import type { AppEvent } from "./events.js";
+import { newId } from "../lib/crypto.js";
 import { safeFetchNoRedirect } from "../lib/outbound.js";
 import { parseList } from "../lib/senders.js";
 import { metrics } from "./metrics.js";
@@ -138,6 +139,8 @@ export interface QuietHours {
   start: string;
   end: string;
   tz: string;
+  /** One summary per channel when they end, instead of dropping what was held back. On unless turned off. */
+  summary?: boolean;
 }
 
 /** Events that get through quiet hours: a code is awaited now, leaks and instance problems are urgent. */
@@ -170,6 +173,63 @@ export function quietHoursOf(deps: Pick<Deps, "db">, userId: string): QuietHours
   } catch {
     return null;
   }
+}
+
+/** Remembers what quiet hours held back on these channels, for the summary. */
+function hold(deps: Deps, userId: string, targets: NotifyTarget[], e: NotifyEvent) {
+  if (!targets.length) return;
+  const site = typeof e.data?.site === "string" ? e.data.site : null;
+  deps.db
+    .insert(heldNotifications)
+    .values(targets.map((t) => ({ id: newId("hld"), userId, targetId: t.id, type: e.type, site, at: deps.now() })))
+    .run();
+}
+
+/** "Shop (3), Forum, Bank and 2 more" */
+function siteList(sites: (string | null)[]): string {
+  const counts = new Map<string, number>();
+  for (const s of sites) if (s) counts.set(s, (counts.get(s) ?? 0) + 1);
+  const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+  const shown = sorted.slice(0, 5).map(([s, n]) => (n > 1 ? `${s} (${n})` : s));
+  return shown.join(", ") + (sorted.length > 5 ? ` and ${sorted.length - 5} more` : "");
+}
+
+/** Sends the summary of every user whose quiet hours are over. Returns the number of notifications sent. */
+export async function sendQuietSummaries(deps: Deps): Promise<number> {
+  const waiting = deps.db.selectDistinct({ id: heldNotifications.userId }).from(heldNotifications).all();
+  const jobs: Promise<unknown>[] = [];
+  for (const { id: userId } of waiting) {
+    const quiet = quietHoursOf(deps, userId);
+    if (inQuietHours(quiet, deps.now())) continue;
+    // Removed first: a crash while sending loses a summary rather than sending it again every minute.
+    const held = deps.db.delete(heldNotifications).where(eq(heldNotifications.userId, userId)).returning().all();
+    if (quiet?.summary === false) continue;
+    const targets = deps.db
+      .select({ t: notifyTargets })
+      .from(notifyTargets)
+      .innerJoin(users, eq(users.id, notifyTargets.userId))
+      .where(and(eq(notifyTargets.userId, userId), eq(notifyTargets.enabled, true), eq(users.disabled, false)))
+      .all();
+    for (const { t } of targets) {
+      const mine = held.filter((h) => h.targetId === t.id);
+      if (!mine.length || t.pausedAt) continue;
+      const count = mine.length;
+      const what = mine.every((h) => h.type === "message.received") ? "mail" : "notification";
+      // The channel's own texts are written for one event: the summary keeps the built-in one.
+      const plain = { ...t, titleTemplate: null, bodyTemplate: null };
+      jobs.push(
+        sendTo(deps, plain, {
+          type: "message.received",
+          title: `${count} ${what}${count === 1 ? "" : "s"} during quiet hours`,
+          body: siteList(mine.map((h) => h.site)) || "Open the app to see them.",
+          url: deps.config.APP_URL.replace(/\/$/, "") + "/",
+          data: { count },
+        }),
+      );
+    }
+  }
+  await Promise.all(jobs);
+  return jobs.length;
 }
 
 /** Does `t` cover mail for this address? Address choice, else its category's, else the channel's scope. */
@@ -251,7 +311,7 @@ export interface NotifyOptions {
 /**
  * Fan-out of one event to the user's enabled channels. A disabled user gets nothing. Mail events (data.address_id)
  * follow the address / category choice, else each channel's scope; "codes only" channels skip "every mail"; quiet
- * hours hold back everything but codes, leaks and system alerts; close "every mail" notifications are grouped.
+ * hours hold back everything but codes, leaks and system alerts (summed up when they end, see sendQuietSummaries); close "every mail" notifications are grouped.
  * Webhooks (automation) only follow their own scope.
  */
 export function notify(deps: Deps, userId: string, e: NotifyEvent, opts: NotifyOptions = {}): Promise<unknown> {
@@ -277,15 +337,18 @@ export function notify(deps: Deps, userId: string, e: NotifyEvent, opts: NotifyO
     categoryId = row?.cat ?? null;
     override = parseOverride(row?.a) ?? parseOverride(row?.catNotify);
   }
-  const quiet = !QUIET_EXEMPT.has(e.type) && inQuietHours(quietHoursOf(deps, userId), deps.now());
-  const targets = all.filter((t) => {
-    if (force.has(t.id)) return !(quiet && t.kind !== "webhook");
+  const quietHours = quietHoursOf(deps, userId);
+  const quiet = !QUIET_EXEMPT.has(e.type) && inQuietHours(quietHours, deps.now());
+  const wanted = all.filter((t) => {
+    if (force.has(t.id)) return true;
     if (!parseList(t.eventsJson).includes(e.type)) return false;
     if (t.codesOnly && e.type === "message.received") return false;
     if (addressId && !routedTo(t, addressId, categoryId, override)) return false;
-    if (quiet && t.kind !== "webhook") return false;
     return true;
   });
+  const held = quiet ? wanted.filter((t) => t.kind !== "webhook") : [];
+  if (held.length && quietHours?.summary !== false) hold(deps, userId, held, e);
+  const targets = wanted.filter((t) => !held.includes(t));
   const hooks = targets.filter((t) => t.kind === "webhook");
   const others = targets.filter((t) => t.kind !== "webhook" && !absorbed(deps, t, e, addressId));
   return Promise.all([enqueueWebhooks(deps, hooks, e), ...others.map((t) => sendTo(deps, t, e))]);

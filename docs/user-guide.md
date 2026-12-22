@@ -278,7 +278,8 @@ _Block everywhere_.
   Webhooks ignore these choices.
 - **Rules**: the _Notify on a channel_ action reaches the channel even for a muted address (see [Rules](#rules)).
 - **Quiet hours** (Account): nothing is sent during that time except verification codes, leaks and system alerts.
-  Webhooks keep running. Notifications held back are not sent later.
+  Webhooks keep running. When they end, each channel gets one summary of what was held back ("6 mails during quiet
+  hours: Shop (3), Forum"); untick _Send me a summary_ to go without.
 
 ## On-the-fly addresses
 

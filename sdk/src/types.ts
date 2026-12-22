@@ -167,6 +167,8 @@ export interface QuietHours {
   start: string;
   end: string;
   tz: string;
+  /** One notification per channel sums up what was held back, when quiet hours end. Default true. */
+  summary?: boolean;
 }
 export type NotifyEvent =
   | "message.received"

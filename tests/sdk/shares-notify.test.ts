@@ -38,7 +38,7 @@ describe("SDK: shares and notification channels", () => {
     expect(await tm.addresses.setNotify(a.id, { mode: "only", target_ids: [ch.id] })).toEqual({ mode: "only", target_ids: [ch.id] });
     expect((await tm.addresses.get(a.id)).notify.mode).toBe("only");
     expect(await tm.categories.setNotify(a.category_id!, { mode: "mute" })).toEqual({ mode: "mute" });
-    const q = { enabled: true, start: "22:00", end: "07:00", tz: "Europe/Paris" };
+    const q = { enabled: true, start: "22:00", end: "07:00", tz: "Europe/Paris", summary: true };
     expect(await tm.notifications.setQuietHours(q)).toEqual(q);
     expect(await tm.notifications.quietHours()).toEqual(q);
   });

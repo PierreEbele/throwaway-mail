@@ -132,6 +132,7 @@ The IMAP check is the same as the domain's _Check_ button and updates its status
 | Retention        | 1 hour                  | Deletes mail older than `RETENTION_DAYS` or its category's limit, old sessions, expired site logos |
 | Expiry reminders | 10 min                  | Sends `address.expiring` once, 24 h before an address expires                                      |
 | Backup           | `BACKUP_INTERVAL_HOURS` | Local copy + encrypted off-site upload (off by default)                                            |
+| Quiet hours      | 1 min                   | Sends the summary of notifications held back by quiet hours that just ended                        |
 | Delivery probe   | 1 min                   | Sends / checks the end-to-end probe mail when enabled (see below)                                  |
 
 ## End-to-end delivery probe

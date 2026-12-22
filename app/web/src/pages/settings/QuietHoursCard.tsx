@@ -69,6 +69,10 @@ export function QuietHoursCard() {
               ))}
             </select>
           </label>
+          <label className="flex w-full items-center gap-2">
+            <input type="checkbox" checked={v.summary} onChange={(e) => update({ summary: e.target.checked })} />
+            {t.quietSummary}
+          </label>
         </div>
       )}
       <ErrorText error={save.error} />

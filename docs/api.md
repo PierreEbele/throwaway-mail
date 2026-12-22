@@ -226,7 +226,7 @@ addresses: `{"mode":"default"}`, `{"mode":"mute"}` or `{"mode":"only","target_id
 category, which wins over each channel's `scope`; a rule's `notify` action wins over all three. Webhooks only follow
 their `scope`.
 
-`PUT /v1/settings/notifications` `{"quiet_hours":{"enabled":true,"start":"22:00","end":"07:00","tz":"Europe/Paris"}}`
+`PUT /v1/settings/notifications` `{"quiet_hours":{"enabled":true,"start":"22:00","end":"07:00","tz":"Europe/Paris","summary":true}}`
 holds back everything but `code.received`, `leak.detected` and `system.alert` (webhooks are not affected).
 
 ## Shares

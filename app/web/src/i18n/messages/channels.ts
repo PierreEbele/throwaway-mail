@@ -88,6 +88,7 @@ export const channels = area(
     quietTitle: "Quiet hours",
     quietHelp: "No notification during this time, except verification codes, leaks and system alerts. Webhooks keep running.",
     quietEnable: "Enable quiet hours",
+    quietSummary: "Send me a summary when they end (“6 mails”)",
     from: "From",
     to: "To",
     timezone: "Time zone",
@@ -210,6 +211,7 @@ export const channels = area(
     quietHelp:
       "Aucune notification pendant cette plage, sauf les codes de vérification, les fuites et les alertes système. Les webhooks continuent.",
     quietEnable: "Activer les heures silencieuses",
+    quietSummary: "M’envoyer un résumé à la fin (« 6 mails »)",
     from: "De",
     to: "À",
     timezone: "Fuseau horaire",

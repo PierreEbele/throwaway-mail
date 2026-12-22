@@ -283,6 +283,7 @@ export interface QuietHours {
   start: string;
   end: string;
   tz: string;
+  summary: boolean;
 }
 export interface NotifyTarget {
   id: string;

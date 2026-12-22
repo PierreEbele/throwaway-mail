@@ -531,6 +531,24 @@ export const notifyTargets = sqliteTable(
   (t) => [index("notify_targets_user_idx").on(t.userId)],
 );
 
+/** Notifications held back by quiet hours, summed up in one per channel when they end. */
+export const heldNotifications = sqliteTable(
+  "held_notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetId: text("target_id")
+      .notNull()
+      .references(() => notifyTargets.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    site: text("site"),
+    at: integer("at").notNull(),
+  },
+  (t) => [index("held_notifications_user_idx").on(t.userId), index("held_notifications_target_idx").on(t.targetId)],
+);
+
 /** Outbox of webhook deliveries: one row per (event, webhook target), retried with exponential backoff. */
 export const webhookDeliveries = sqliteTable(
   "webhook_deliveries",

@@ -150,11 +150,12 @@ export function registerNotify(r: ApiRouter) {
           return false;
         }
       }, "Unknown time zone"),
+    summary: z.boolean().default(true).describe("When they end, one notification per channel sums up what was held back"),
   });
   r.add({ method: "get", path: "/v1/settings/notifications", summary: "Quiet hours", tags: ["notifications"], auth: "user" }, (c) => {
     const raw = c.get("user")!.quietHoursJson;
-    const fallback: QuietHours = { enabled: false, start: "22:00", end: "07:00", tz: process.env.TZ || "UTC" };
-    return c.json({ quiet_hours: raw ? (JSON.parse(raw) as QuietHours) : fallback });
+    const fallback: QuietHours = { enabled: false, start: "22:00", end: "07:00", tz: process.env.TZ || "UTC", summary: true };
+    return c.json({ quiet_hours: raw ? { summary: true, ...(JSON.parse(raw) as QuietHours) } : fallback });
   });
   r.add(
     {

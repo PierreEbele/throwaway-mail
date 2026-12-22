@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { addDomain, ingest, loginAs, makeTestApp, setupAdmin, simpleEml, type TestApp } from "../helpers.js";
-import { flushNotificationGroups, inQuietHours } from "../../app/server/services/notify.js";
+import { flushNotificationGroups, inQuietHours, sendQuietSummaries } from "../../app/server/services/notify.js";
 import { fillTemplate, render } from "../../app/server/services/notify-format.js";
 import { users } from "../../app/server/db/schema.js";
 
@@ -183,6 +183,36 @@ describe("notification channels", () => {
     await flush();
     expect(calls.map((c) => (c.init.headers as Record<string, string>).title)).toEqual(["Code 482913"]);
     expect(t.deps.db.select({ q: users.quietHoursJson }).from(users).where(eq(users.email, "u@example.org")).get()!.q).toContain('"UTC"');
+  });
+
+  it("sums up what quiet hours held back, once, when they end", async () => {
+    const { t, user, calls, flush, shop, bank } = await setup();
+    await channel(user, { title_template: "Mail for {site}" });
+    await channel(user, { url: "https://codes.example.com/t", codes_only: true });
+    let now = Date.now();
+    t.deps.now = () => now;
+    const hm = (ms: number) => new Date(ms).toISOString().slice(11, 16);
+    const quiet = { enabled: true, start: hm(now - 3600_000), end: hm(now + 3600_000), tz: "UTC" };
+    expect((await user.put("/v1/settings/notifications", { quiet_hours: quiet })).json.quiet_hours.summary).toBe(true);
+    await mail(t, shop.email, "one");
+    await mail(t, shop.email, "two");
+    await mail(t, bank.email, "three");
+    await flush();
+    expect(await sendQuietSummaries(t.deps)).toBe(0); // still quiet
+    expect(calls).toHaveLength(0);
+    now += 2 * 3600_000;
+    expect(await sendQuietSummaries(t.deps)).toBe(1); // the codes-only channel had nothing to hold
+    expect((calls[0]!.init.headers as Record<string, string>).title).toBe("3 mails during quiet hours");
+    expect(calls[0]!.init.body).toBe("Shop (2), Bank");
+    expect(await sendQuietSummaries(t.deps)).toBe(0);
+
+    // Turned off: held back mail is dropped.
+    await user.put("/v1/settings/notifications", { quiet_hours: { ...quiet, summary: false } });
+    now -= 2 * 3600_000;
+    await mail(t, shop.email, "four");
+    now += 2 * 3600_000;
+    expect(await sendQuietSummaries(t.deps)).toBe(0);
+    expect(calls).toHaveLength(1);
   });
 
   it("groups close mails of one address into one notification, codes stay separate", async () => {

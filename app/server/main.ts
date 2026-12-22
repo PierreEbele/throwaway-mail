@@ -3,6 +3,7 @@ import { loadConfig } from "./config.js";
 import { createLogger } from "./logger.js";
 import { buildDeps } from "./build-deps.js";
 import { createApp } from "./app.js";
+import { sendQuietSummaries } from "./services/notify.js";
 import { runRetention } from "./services/retention.js";
 import { pruneIconCache } from "./services/icons.js";
 import { pauseExpired, runExpiryReminders } from "./services/reminders.js";
@@ -111,6 +112,10 @@ const probeTimer = setInterval(() => {
     .finally(() => (probing = false));
 }, 60_000);
 probeTimer.unref();
+const summaryTimer = setInterval(() => {
+  sendQuietSummaries(deps).catch((e) => logger.error("quiet hours summary failed", { err: e as Error }));
+}, 60_000);
+summaryTimer.unref();
 let outboxRunning = false;
 const outboxTimer = setInterval(() => {
   if (outboxRunning) return;
@@ -145,6 +150,7 @@ function shutdown(signal: string) {
   clearInterval(reminderTimer);
   clearInterval(probeTimer);
   clearInterval(outboxTimer);
+  clearInterval(summaryTimer);
   if (backupTimer) clearInterval(backupTimer);
   if (demoTimer) clearInterval(demoTimer);
   deps.mailboxes.stop();
