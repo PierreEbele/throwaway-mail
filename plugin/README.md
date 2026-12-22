@@ -22,6 +22,9 @@ Two values are asked for:
 
 To change them: `/plugin`, _Installed_, _throwaway-mail_, _Configure options_.
 
+This repository is the only place to get it. The plugin is not in Anthropic's directory, which asks for a server address
+that is fixed and the same for everyone, while here each person connects to their own server.
+
 ## What it contains
 
 - The connection to your server's MCP endpoint. No program runs on your computer, and nothing is sent to the authors of
