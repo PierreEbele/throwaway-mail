@@ -82,6 +82,7 @@ export function emptyEffect(): RuleEffect {
     forwardTo: [],
     categoryId: null,
     markRead: false,
+    notify: [],
     blockSender: false,
     pause: false,
   };
@@ -101,6 +102,7 @@ export function evaluate(list: Rule[], f: MailFacts): RuleEffect {
       else if (a.type === "forward_to") e.forwardTo.push(a.destination_id);
       else if (a.type === "set_category") e.categoryId = a.category_id;
       else if (a.type === "mark_read") e.markRead = true;
+      else if (a.type === "notify") e.notify.push(...a.target_ids);
       else if (a.type === "block_sender") e.blockSender = true;
       else if (a.type === "pause_address") e.pause = true;
       else if (a.type === "stop") stop = true;

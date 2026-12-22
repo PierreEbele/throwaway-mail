@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
 import { z } from "zod";
 import type { ApiRouter, Ctx } from "../lib/http.js";
 import type { Deps } from "../context.js";
-import { addresses, categories, destinations, messages, rules, type Rule } from "../db/schema.js";
+import { addresses, categories, destinations, messages, rules, type Rule, notifyTargets } from "../db/schema.js";
 import { newId } from "../lib/crypto.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { audit } from "../services/audit.js";
@@ -39,7 +39,7 @@ function checkRefs(
   conditions: Condition[],
   actions: Action[],
 ) {
-  const own = (table: typeof addresses | typeof categories | typeof destinations, id: string) =>
+  const own = (table: typeof addresses | typeof categories | typeof destinations | typeof notifyTargets, id: string) =>
     !!deps.db
       .select({ id: table.id })
       .from(table)
@@ -52,6 +52,8 @@ function checkRefs(
   for (const a of actions) {
     if (a.type === "forward_to" && !own(destinations, a.destination_id)) throw badRequest("Unknown destination in an action");
     if (a.type === "set_category" && !own(categories, a.category_id)) throw badRequest("Unknown category in an action");
+    if (a.type === "notify" && a.target_ids.some((id) => !own(notifyTargets, id)))
+      throw badRequest("Unknown notification channel in an action");
   }
   if (actions.some((a) => a.type === "block") && actions.some((a) => a.type === "quarantine"))
     throw badRequest("A rule cannot both block and quarantine mail");

@@ -1,13 +1,17 @@
 import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import MailComposer from "nodemailer/lib/mail-composer/index.js";
 import type { Deps } from "../context.js";
-import { addresses, domains, notifyTargets, users, type NotifyTarget } from "../db/schema.js";
+import { addresses, categories, domains, notifyTargets, users, type NotifyTarget } from "../db/schema.js";
 import type { AppEvent } from "./events.js";
 import { safeFetchNoRedirect } from "../lib/outbound.js";
 import { parseList } from "../lib/senders.js";
 import { metrics } from "./metrics.js";
 import { enqueueWebhooks } from "./webhooks.js";
 import { pushPayload, webPushRequest } from "./webpush.js";
+import { render, serviceRequest, type Rendered } from "./notify-format.js";
+import { relaySettings } from "./replies.js";
+import { relayTransport } from "./transport.js";
 
 export const NOTIFY_EVENTS = [
   "message.received",
@@ -41,41 +45,22 @@ export function webhookSignature(secret: string, ts: string, body: string) {
   return createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex");
 }
 
-function request(deps: Deps, t: NotifyTarget, e: NotifyEvent): { url: string; init: RequestInit } {
-  const json = (url: string, body: unknown, headers: Record<string, string> = {}) => ({
-    url,
-    init: { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) },
-  });
-  switch (t.kind) {
-    case "ntfy": {
-      const urgent = e.type === "leak.detected" || e.type === "system.alert";
-      const headers: Record<string, string> = { title: e.title, tags: urgent ? "warning" : "email" };
-      if (e.url) headers.click = e.url;
-      if (urgent) headers.priority = "high";
-      if (t.token) headers.authorization = `Bearer ${t.token}`;
-      return { url: t.url!, init: { method: "POST", headers, body: e.body } };
-    }
-    case "gotify":
-      return json(
-        `${t.url!.replace(/\/$/, "")}/message`,
-        {
-          title: e.title,
-          message: e.body + (e.url ? `\n${e.url}` : ""),
-          priority: e.type === "leak.detected" || e.type === "system.alert" ? 8 : 5,
-        },
-        { "x-gotify-key": t.token ?? "" },
-      );
-    case "telegram":
-      return json(`https://api.telegram.org/bot${t.token}/sendMessage`, {
-        chat_id: t.chatId,
-        text: `${e.title}\n${e.body}${e.url ? `\n${e.url}` : ""}`,
-        disable_web_page_preview: true,
-      });
-    case "webpush":
-      return webPushRequest(deps, t, pushPayload(e), e.type === "code.received" || e.type === "leak.detected" || e.type === "system.alert");
-    case "webhook":
-      throw new Error("webhooks go through the outbox (services/webhooks.ts)");
-  }
+/** E-mail target: a short plain-text mail through the app's outbound transport (SMTP_RELAY_URL or Cloudflare). */
+async function sendEmail(deps: Deps, t: NotifyTarget, r: Rendered) {
+  const relay = relayTransport(deps, relaySettings(deps.config.SMTP_RELAY_URL));
+  if (!relay) throw new Error("No outbound transport: an admin must set SMTP_RELAY_URL or OUTBOUND_TRANSPORT=cloudflare");
+  const from = deps.config.SMTP_RELAY_FROM ?? `notifications@${new URL(deps.config.APP_URL).hostname}`;
+  const loud = r.level === "high" || r.level === "urgent";
+  const raw = await new MailComposer({
+    from: { name: "Throwaway Mail", address: from },
+    to: t.url!,
+    subject: r.title,
+    text: `${r.body}${r.url ? `\n\n${r.url}` : ""}\n`,
+    headers: { "Auto-Submitted": "auto-generated", ...(loud ? { "X-Priority": "1", Importance: "high" } : {}) },
+  })
+    .compile()
+    .build();
+  await relay.send({ from, to: [t.url!] }, new Uint8Array(raw));
 }
 
 /** Sends one event to one target; records the outcome. */
@@ -85,7 +70,17 @@ export async function sendTo(deps: Deps, t: NotifyTarget, e: NotifyEvent): Promi
     return res ?? { ok: false, error: t.pausedAt ? "paused after repeated failures" : "not sent" };
   }
   try {
-    const { url, init } = request(deps, t, e);
+    const r = render(t, e);
+    if (t.kind === "email") {
+      await sendEmail(deps, t, r);
+      deps.db.update(notifyTargets).set({ lastOkAt: deps.now(), lastError: null }).where(eq(notifyTargets.id, t.id)).run();
+      metrics.notify.inc({ kind: t.kind, result: "ok" });
+      return { ok: true };
+    }
+    const { url, init } =
+      t.kind === "webpush"
+        ? webPushRequest(deps, t, { ...pushPayload(e), title: r.title, body: r.body }, r.level === "high" || r.level === "urgent")
+        : serviceRequest(t, r, e.type);
     // Re-checked at every send: the target's DNS may have changed since it was saved.
     const owner = deps.db.select({ role: users.role }).from(users).where(eq(users.id, t.userId)).get();
     const res = await safeFetchNoRedirect(deps, url, init, { allowPrivate: owner?.role === "admin", timeoutMs: 8000 });
@@ -108,18 +103,192 @@ export async function sendTo(deps: Deps, t: NotifyTarget, e: NotifyEvent): Promi
   }
 }
 
-/** Fire-and-forget fan-out to every enabled target of `userId` subscribed to `e.type`. A disabled user gets nothing. */
-export function notify(deps: Deps, userId: string, e: NotifyEvent): Promise<unknown> {
-  const targets = deps.db
+/** Per address / category choice of channels: muted, or only some channels (null: follow the channels' own scope). */
+export type NotifyOverride = { mode: "mute" } | { mode: "only"; target_ids: string[] };
+
+export function parseOverride(json: string | null | undefined): NotifyOverride | null {
+  if (!json) return null;
+  try {
+    const o = JSON.parse(json) as NotifyOverride;
+    if (o.mode === "mute") return o;
+    if (o.mode === "only" && Array.isArray(o.target_ids)) return o;
+  } catch {
+    // Unreadable: no override.
+  }
+  return null;
+}
+
+export interface TargetScope {
+  category_ids?: string[];
+  address_ids?: string[];
+}
+
+export function parseScope(json: string | null | undefined): TargetScope | null {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as TargetScope;
+  } catch {
+    return null;
+  }
+}
+
+export interface QuietHours {
+  enabled: boolean;
+  /** "HH:MM", local time of `tz`. */
+  start: string;
+  end: string;
+  tz: string;
+}
+
+/** Events that get through quiet hours: a code is awaited now, leaks and instance problems are urgent. */
+export const QUIET_EXEMPT = new Set(["code.received", "leak.detected", "system.alert"]);
+
+export function inQuietHours(q: QuietHours | null, now: number): boolean {
+  if (!q?.enabled) return false;
+  const toMin = (hm: string) => {
+    const [h, m] = hm.split(":").map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
+  };
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-GB", { timeZone: q.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  } catch {
+    return false;
+  }
+  const local = Number(parts.find((p) => p.type === "hour")?.value) * 60 + Number(parts.find((p) => p.type === "minute")?.value);
+  const start = toMin(q.start);
+  const end = toMin(q.end);
+  if (start === end) return false;
+  return start < end ? local >= start && local < end : local >= start || local < end;
+}
+
+export function quietHoursOf(deps: Pick<Deps, "db">, userId: string): QuietHours | null {
+  const row = deps.db.select({ q: users.quietHoursJson }).from(users).where(eq(users.id, userId)).get();
+  if (!row?.q) return null;
+  try {
+    return JSON.parse(row.q) as QuietHours;
+  } catch {
+    return null;
+  }
+}
+
+/** Does `t` cover mail for this address? Address choice, else its category's, else the channel's scope. */
+function routedTo(t: NotifyTarget, addressId: string, categoryId: string | null, override: NotifyOverride | null): boolean {
+  if (override && t.kind !== "webhook") return override.mode === "only" && override.target_ids.includes(t.id);
+  const scope = parseScope(t.scopeJson);
+  if (!scope) return true;
+  return (scope.address_ids ?? []).includes(addressId) || (!!categoryId && (scope.category_ids ?? []).includes(categoryId));
+}
+
+// Grouping: several "every mail" notifications for one address on one channel within its window become one.
+interface Group {
+  lastSent: number;
+  pending: number;
+  last: NotifyEvent | null;
+  timer?: ReturnType<typeof setTimeout>;
+}
+const groupsByDb = new WeakMap<object, Map<string, Group>>();
+const groupsOf = (deps: Deps) => groupsByDb.get(deps.db) ?? groupsByDb.set(deps.db, new Map()).get(deps.db)!;
+
+/** True when the event joins a group to be sent later as one summary. */
+function absorbed(deps: Deps, t: NotifyTarget, e: NotifyEvent, addressId: string | undefined): boolean {
+  if (e.type !== "message.received" || !t.groupSeconds || !addressId || t.kind === "webhook") return false;
+  const groups = groupsOf(deps);
+  const key = `${t.id}|${addressId}`;
+  const now = deps.now();
+  const win = t.groupSeconds * 1000;
+  const g = groups.get(key);
+  if (!g || now - g.lastSent >= win) {
+    if (g?.timer) clearTimeout(g.timer);
+    groups.set(key, { lastSent: now, pending: 0, last: null });
+    return false;
+  }
+  g.pending++;
+  g.last = e;
+  if (!g.timer) {
+    g.timer = setTimeout(() => void flushGroup(deps, key), Math.max(0, g.lastSent + win - now));
+    g.timer.unref?.();
+  }
+  return true;
+}
+
+async function flushGroup(deps: Deps, key: string) {
+  const g = groupsOf(deps).get(key);
+  if (!g) return;
+  if (g.timer) clearTimeout(g.timer);
+  g.timer = undefined;
+  if (!g.pending || !g.last) return;
+  const t = deps.db
+    .select()
+    .from(notifyTargets)
+    .where(eq(notifyTargets.id, key.split("|")[0]!))
+    .get();
+  const last = g.last;
+  const count = g.pending;
+  g.pending = 0;
+  g.last = null;
+  g.lastSent = deps.now();
+  if (!t?.enabled || t.pausedAt) return;
+  const site = String(last.data?.site ?? "");
+  await sendTo(deps, t, {
+    ...last,
+    title: count === 1 ? `1 more mail for ${site}` : `${count} more mails for ${site}`,
+    body: `Latest: ${last.body}`,
+    data: { ...last.data, count },
+  });
+}
+
+/** Sends every pending group now (tests, shutdown). */
+export async function flushNotificationGroups(deps: Deps) {
+  await Promise.all([...groupsOf(deps).keys()].map((k) => flushGroup(deps, k)));
+}
+
+export interface NotifyOptions {
+  /** Channels a rule asked for: they get the event even when the address is muted or out of their scope. */
+  force?: string[];
+}
+
+/**
+ * Fan-out of one event to the user's enabled channels. A disabled user gets nothing. Mail events (data.address_id)
+ * follow the address / category choice, else each channel's scope; "codes only" channels skip "every mail"; quiet
+ * hours hold back everything but codes, leaks and system alerts; close "every mail" notifications are grouped.
+ * Webhooks (automation) only follow their own scope.
+ */
+export function notify(deps: Deps, userId: string, e: NotifyEvent, opts: NotifyOptions = {}): Promise<unknown> {
+  const force = new Set(opts.force ?? []);
+  const all = deps.db
     .select({ t: notifyTargets })
     .from(notifyTargets)
     .innerJoin(users, eq(users.id, notifyTargets.userId))
     .where(and(eq(notifyTargets.userId, userId), eq(notifyTargets.enabled, true), eq(users.disabled, false)))
     .all()
     .map((r) => r.t)
-    .filter((t) => parseList(t.eventsJson).includes(e.type) && !t.pausedAt);
+    .filter((t) => !t.pausedAt);
+  const addressId = typeof e.data?.address_id === "string" ? e.data.address_id : undefined;
+  let categoryId: string | null = null;
+  let override: NotifyOverride | null = null;
+  if (addressId) {
+    const row = deps.db
+      .select({ a: addresses.notifyJson, cat: addresses.categoryId, catNotify: categories.notifyJson })
+      .from(addresses)
+      .leftJoin(categories, eq(categories.id, addresses.categoryId))
+      .where(eq(addresses.id, addressId))
+      .get();
+    categoryId = row?.cat ?? null;
+    override = parseOverride(row?.a) ?? parseOverride(row?.catNotify);
+  }
+  const quiet = !QUIET_EXEMPT.has(e.type) && inQuietHours(quietHoursOf(deps, userId), deps.now());
+  const targets = all.filter((t) => {
+    if (force.has(t.id)) return !(quiet && t.kind !== "webhook");
+    if (!parseList(t.eventsJson).includes(e.type)) return false;
+    if (t.codesOnly && e.type === "message.received") return false;
+    if (addressId && !routedTo(t, addressId, categoryId, override)) return false;
+    if (quiet && t.kind !== "webhook") return false;
+    return true;
+  });
   const hooks = targets.filter((t) => t.kind === "webhook");
-  return Promise.all([enqueueWebhooks(deps, hooks, e), ...targets.filter((t) => t.kind !== "webhook").map((t) => sendTo(deps, t, e))]);
+  const others = targets.filter((t) => t.kind !== "webhook" && !absorbed(deps, t, e, addressId));
+  return Promise.all([enqueueWebhooks(deps, hooks, e), ...others.map((t) => sendTo(deps, t, e))]);
 }
 
 /** Instance problems (failed backup, failed end-to-end probe): every active admin's targets subscribed to system.alert. */

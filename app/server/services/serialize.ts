@@ -98,6 +98,7 @@ export function addressOut(a: Address, domainName: string, counts?: { unread: nu
       grace_until: a.rotationGraceUntil,
       rotated_to_id: a.rotatedToId,
     },
+    notify: a.notifyJson ? (JSON.parse(a.notifyJson) as { mode: string; target_ids?: string[] }) : { mode: "default" },
     unread_count: counts?.unread ?? 0,
     message_count: counts?.total ?? 0,
   };

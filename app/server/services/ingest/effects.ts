@@ -34,6 +34,10 @@ export interface StoredMail {
   code: string | null;
   leak: boolean;
   at: number;
+  /** Start of the text, for notification templates ({preview}). */
+  preview?: string | null;
+  /** Notification channels the matching rules asked for. */
+  notifyTargets?: string[];
 }
 
 /**
@@ -44,15 +48,21 @@ export function afterStore(deps: Deps, m: StoredMail): void {
   const { address, rcpt } = m;
   const link = addressLink(deps, address);
   const site = address.siteName;
-  const data = { address_id: address.id, address: rcpt, site, message_id: m.messageId, from: m.from, subject: m.subject };
+  const preview = (m.preview ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const data = { address_id: address.id, address: rcpt, site, message_id: m.messageId, from: m.from, subject: m.subject, preview };
   const pushes: Promise<unknown>[] = [
-    notify(deps, address.userId, {
-      type: "message.received",
-      title: `New mail for ${site}`,
-      body: `${m.from ?? "?"}: ${m.subject ?? "(no subject)"}`,
-      url: link,
-      data,
-    }),
+    notify(
+      deps,
+      address.userId,
+      {
+        type: "message.received",
+        title: `New mail for ${site}`,
+        body: `${m.from ?? "?"}: ${m.subject ?? "(no subject)"}`,
+        url: link,
+        data,
+      },
+      { force: m.notifyTargets },
+    ),
   ];
   if (m.code) {
     pushes.push(

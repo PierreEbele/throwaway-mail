@@ -50,7 +50,10 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
 
 **Integrations**
 
-- Push notifications: ntfy, Gotify, Telegram, signed webhooks with retries and a delivery log (n8n, Zapier, Home Assistant)
+- Notifications: this browser (Web Push), ntfy, Pushover, Telegram, Discord, Slack, Gotify, Apprise (100+ services), e-mail and
+  signed webhooks with retries and a delivery log (n8n, Zapier, Home Assistant). Per channel: events, addresses or categories,
+  codes only, priority and sound per event, custom texts with variables, grouping of close mails; per address or category:
+  muted or chosen channels; a rule action to notify a channel; quiet hours
 - Send new mail from any alias: compose dialog, API, or any mail client through the optional SMTP submission server
 - Firefox and Chrome extension ([Aliasfill](https://github.com/PierreEbele/Aliasfill)): fills sign-up forms with a fresh address and pastes the code
 - Bitwarden / Vaultwarden username generator (SimpleLogin and addy.io compatible API)

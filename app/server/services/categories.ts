@@ -16,6 +16,7 @@ export const categoryOut = (c: Category, count = 0, unread = 0) => ({
   retention_days: c.retentionDays,
   position: c.position,
   created_at: c.createdAt,
+  notify: c.notifyJson ? (JSON.parse(c.notifyJson) as { mode: string; target_ids?: string[] }) : { mode: "default" },
   address_count: count,
   unread_count: unread,
 });

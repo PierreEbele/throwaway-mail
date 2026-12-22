@@ -38,6 +38,8 @@ export const users = sqliteTable("users", {
   passkeySecondFactor: integer("passkey_second_factor", { mode: "boolean" }).notNull().default(false),
   /** New-address settings (JSON, see services/alias-format.ts): local-part format, default expiry and mail quota. */
   addressSettingsJson: text("address_settings_json"),
+  /** JSON {enabled, start "HH:MM", end "HH:MM", tz}: no notifications then, except codes, leaks and system alerts. */
+  quietHoursJson: text("quiet_hours_json"),
 });
 
 /** One-time two-factor recovery codes (sha256 hashes). */
@@ -256,6 +258,8 @@ export const categories = sqliteTable(
     autoMatch: text("auto_match"),
     /** Messages of this category's addresses are deleted after this many days (null: global setting). */
     retentionDays: integer("retention_days"),
+    /** JSON {mode: "mute"} or {mode: "only", target_ids}: notification channels of its addresses (null: default). */
+    notifyJson: text("notify_json"),
     position: integer("position").notNull().default(0),
     createdAt: integer("created_at").notNull(),
   },
@@ -330,6 +334,8 @@ export const addresses = sqliteTable(
     rotationGraceUntil: integer("rotation_grace_until"),
     /** The address that replaced this one in a rotation. */
     rotatedToId: text("rotated_to_id"),
+    /** JSON {mode: "mute"} or {mode: "only", target_ids}: overrides its category's and channels' choice (null: inherit). */
+    notifyJson: text("notify_json"),
   },
   (t) => [uniqueIndex("addresses_domain_local_uq").on(t.domainId, t.localPart), index("addresses_user_idx").on(t.userId)],
 );
@@ -482,13 +488,21 @@ export const notifyTargets = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["ntfy", "gotify", "telegram", "webhook", "webpush"] }).notNull(),
+    kind: text("kind", {
+      enum: ["ntfy", "gotify", "telegram", "webhook", "webpush", "apprise", "discord", "slack", "pushover", "email"],
+    }).notNull(),
     name: text("name").notNull(),
-    /** ntfy topic URL, Gotify server URL, webhook URL or Web Push endpoint (unused for Telegram). */
+    /**
+     * ntfy topic URL, Gotify server URL, webhook URL, Web Push endpoint, Apprise API URL, Discord / Slack webhook URL,
+     * or the recipient address of an e-mail target (unused for Telegram and Pushover).
+     */
     url: text("url"),
-    /** ntfy access token, Gotify app token, Telegram bot token or Web Push subscription keys (JSON {p256dh, auth}). */
+    /**
+     * ntfy access token, Gotify app token, Telegram bot token, Pushover application token, Apprise service URLs
+     * (stateless API) or Web Push subscription keys (JSON {p256dh, auth}).
+     */
     token: text("token"),
-    /** Telegram chat id. */
+    /** Telegram chat id, Pushover user key or Apprise tags. */
     chatId: text("chat_id"),
     /** HMAC secret for webhooks. */
     secret: text("secret"),
@@ -501,6 +515,17 @@ export const notifyTargets = sqliteTable(
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     /** Webhooks: set when paused automatically after repeated failures (cleared by resuming). */
     pausedAt: integer("paused_at"),
+    /** Custom title / body with {variables} (null: the built-in text). Not used by webhooks (JSON payload). */
+    titleTemplate: text("title_template"),
+    bodyTemplate: text("body_template"),
+    /** JSON {priorities: {event: level}, sound, tags}: how loud each event is on this channel. */
+    optionsJson: text("options_json"),
+    /** JSON {category_ids?, address_ids?}: only mail for these addresses (null: every address). */
+    scopeJson: text("scope_json"),
+    /** Only mail with a verification code (drops "every mail" notifications). */
+    codesOnly: integer("codes_only", { mode: "boolean" }).notNull().default(false),
+    /** Several mails for one address within this many seconds become one notification (0: off). */
+    groupSeconds: integer("group_seconds").notNull().default(120),
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("notify_targets_user_idx").on(t.userId)],
@@ -768,3 +793,27 @@ export const shareAddresses = sqliteTable(
 );
 
 export type Share = typeof shares.$inferSelect;
+
+/** Browsers of share visitors that asked to be told about new mail (Web Push, no account). */
+export const shareSubscriptions = sqliteTable(
+  "share_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    shareId: text("share_id")
+      .notNull()
+      .references(() => shares.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** "all": every mail; "codes": only mail with a verification code. */
+    mode: text("mode", { enum: ["all", "codes"] })
+      .notNull()
+      .default("all"),
+    /** JSON array of address ids within the share (null: every shared address). */
+    addressIdsJson: text("address_ids_json"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("share_subscriptions_endpoint_uq").on(t.shareId, t.endpoint)],
+);
+
+export type ShareSubscription = typeof shareSubscriptions.$inferSelect;

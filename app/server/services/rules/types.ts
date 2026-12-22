@@ -46,6 +46,8 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("block_sender") }),
   z.object({ type: z.literal("pause_address") }),
   z.object({ type: z.literal("stop") }),
+  // Notify these channels about the mail, even when the address is muted or outside their scope.
+  z.object({ type: z.literal("notify"), target_ids: z.array(z.string().min(1).max(64)).min(1).max(10) }),
 ]);
 
 export type Condition = z.infer<typeof conditionSchema>;
@@ -87,6 +89,8 @@ export interface RuleEffect {
   forwardTo: string[];
   categoryId: string | null;
   markRead: boolean;
+  /** Notification channels a rule asked for. */
+  notify: string[];
   blockSender: boolean;
   pause: boolean;
 }

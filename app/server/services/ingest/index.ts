@@ -318,6 +318,8 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     code: parsed.code?.value ?? null,
     leak,
     at: now,
+    preview: email.text ?? null,
+    notifyTargets: effect.notify,
   });
   recordMatches(deps, effect);
   applyAddressEffects(deps, address, effect, senderAddr);
