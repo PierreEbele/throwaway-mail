@@ -1,0 +1,46 @@
+import { expect, test } from "@playwright/test";
+import { domainAndAddress, ingestMail, ssoLogin } from "./support.js";
+
+const mail = (to: string, subject: string, text: string) =>
+  [
+    `From: Stream <no-reply@stream.example>`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    `Message-ID: <${subject.length}.${Date.now()}@e2e.test>`,
+    "",
+    text,
+    "",
+  ].join("\r\n");
+
+test("share an address with a password; a visitor without an account reads its mail", async ({ page, browser, request }) => {
+  await ssoLogin(page);
+  const a = await domainAndAddress(page, "shares.e2e.test", "e2e-family", "Family stream");
+  await ingestMail(request, "no-reply@stream.example", a.email, mail(a.email, "Your sign-in code", "Your verification code is 593201"));
+
+  await page.goto("/shares");
+  await page.getByRole("button", { name: "Turn sharing on" }).click();
+  await page.getByLabel("Name (optional)").fill("Family");
+  await page.getByLabel("Password (optional)").fill("family secret");
+  await page.getByRole("checkbox", { name: /Family stream/ }).check();
+  await page.getByRole("button", { name: "Create the link" }).click();
+  const url = await page.getByTestId("share-url").innerText();
+
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(url);
+  await visitor.getByLabel("Password").fill("not the password");
+  await visitor.getByRole("button", { name: "Open" }).click();
+  await expect(visitor.getByText("Wrong password")).toBeVisible();
+  await visitor.getByLabel("Password").fill("family secret");
+  await visitor.getByRole("button", { name: "Open" }).click();
+  await expect(visitor.getByRole("heading", { name: "Family" })).toBeVisible();
+  await visitor.getByText("Your sign-in code").click();
+  await expect(visitor.getByText("593201", { exact: true })).toBeVisible();
+
+  // Stopping the share closes the link.
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByText("No share yet")).toBeVisible();
+  await visitor.reload();
+  await expect(visitor.getByText("This link does not work")).toBeVisible();
+  await visitor.context().close();
+});
