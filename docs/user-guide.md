@@ -57,6 +57,8 @@ archive, delete.
 - **Pins** keep an address at the top of every list.
 - **Multi-select**: Ctrl/Cmd+click toggles, Shift+click selects a range. The bar above the list moves, pins, marks
   read, archives or deletes the selection.
+- **Search** (`/`) looks at addresses, sites and labels, and at the sender, subject and text of their mail: every word
+  must be there, in any order, whole or in part, without regard to case or accents.
 - **Quick filters** above the list: _Unread_, _Has code_, _Last 24 h_, _Leak_. Combine them with the search box and
   **Save as smart folder** to keep the view in the sidebar.
 - **Search** matches the address, site name, URL and label, but also the subject, sender and text of the mail.

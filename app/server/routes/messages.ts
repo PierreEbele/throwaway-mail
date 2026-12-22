@@ -6,6 +6,7 @@ import { messageAttachments, messages } from "../db/schema.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { attachmentDisposition, keptAttachments } from "../services/attachments.js";
 import { itemsOut, messageOut, messageSummaryOut } from "../services/serialize.js";
+import { searchMail } from "../services/search.js";
 import { itemsFor, ownedAddress } from "../services/addresses.js";
 
 /** Messages of an address: listing, reading, archiving, bulk actions and the latest-code long poll. */
@@ -44,6 +45,33 @@ export function registerMessages(r: ApiRouter) {
         rows.map((m) => m.id),
       );
       return c.json({ messages: rows.map((m) => messageSummaryOut(m, items.get(m.id) ?? [])) });
+    },
+  );
+
+  r.add(
+    {
+      method: "get",
+      path: "/v1/search",
+      summary: "Search the text, subject and sender of all your mail (newest first)",
+      description: "Every word must be found, in any order, anywhere in the mail. Case and accents are ignored. Archived mail is included.",
+      tags: ["messages"],
+      auth: "user",
+      query: z.object({ q: z.string().trim().min(1).max(200), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+    },
+    (c, { query }) => {
+      const d = c.get("deps");
+      const rows = searchMail(d, c.get("user")!.id, query.q, query.limit);
+      const items = itemsFor(
+        d,
+        rows.map((x) => x.m.id),
+      );
+      return c.json({
+        messages: rows.map((x) => ({
+          ...messageSummaryOut(x.m, items.get(x.m.id) ?? []),
+          address: `${x.local}@${x.domain}`,
+          site_name: x.site,
+        })),
+      });
     },
   );
 

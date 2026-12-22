@@ -7,6 +7,7 @@ import { addressOut } from "../services/serialize.js";
 import { categoryByName, checkCategory } from "../services/categories.js";
 import { domainOf, repliesUnavailableReason } from "../services/replies.js";
 import { noMailWarning } from "../services/sites.js";
+import { mailMatches } from "../services/search.js";
 import {
   addressWithCounts,
   checkDestination,
@@ -163,8 +164,8 @@ export function registerAddresses(r: ApiRouter) {
             like(sql`lower(${addresses.siteName})`, s),
             like(sql`lower(coalesce(${addresses.siteUrl}, ''))`, s),
             like(sql`lower(coalesce(${addresses.label}, ''))`, s),
-            // Full-text-ish: the address also matches when one of its mails does.
-            sql`exists (select 1 from ${messages} where ${messages.addressId} = ${addresses.id} and (lower(coalesce(${messages.subject}, '')) like ${s} or lower(coalesce(${messages.text}, '')) like ${s} or lower(coalesce(${messages.fromAddr}, '')) like ${s}))`,
+            // The address also matches when one of its mails does.
+            sql`exists (select 1 from ${messages} where ${messages.addressId} = ${addresses.id} and ${mailMatches(query.q)})`,
           )!,
         );
       }

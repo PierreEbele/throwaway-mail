@@ -1,5 +1,5 @@
 import { compact, seg, type HttpClient, type RequestOptions } from "../http.js";
-import type { Message } from "../types.js";
+import type { Message, SearchResult } from "../types.js";
 
 export type BulkMessageAction = "read" | "archive" | "unarchive" | "delete";
 export type BulkMessageScope = "inbox" | "archived" | "read" | "all";
@@ -9,6 +9,11 @@ export class Messages {
 
   async get(id: string, opts?: RequestOptions): Promise<Message> {
     return (await this.http.get<{ message: Message }>(`/v1/messages/${seg(id)}`, undefined, opts)).message;
+  }
+
+  /** Mail containing every word of `q` in its text, subject or sender, newest first. */
+  async search(q: string, p: { limit?: number } = {}, opts?: RequestOptions): Promise<SearchResult[]> {
+    return (await this.http.get<{ messages: SearchResult[] }>("/v1/search", { q, limit: p.limit }, opts)).messages;
   }
 
   async update(id: string, p: { read?: boolean; archived?: boolean }, opts?: RequestOptions): Promise<void> {

@@ -340,6 +340,10 @@ export const addresses = sqliteTable(
   (t) => [uniqueIndex("addresses_domain_local_uq").on(t.domainId, t.localPart), index("addresses_user_idx").on(t.userId)],
 );
 
+/**
+ * Triggers fill the full-text index (message_search, message_search_ids: migration 0008) on insert and delete. A
+ * migration that rebuilds this table drops them: it must create them again.
+ */
 export const messages = sqliteTable(
   "messages",
   {

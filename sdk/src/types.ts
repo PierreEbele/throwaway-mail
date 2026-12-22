@@ -84,6 +84,12 @@ export interface MessageSummary {
   has_links: boolean;
 }
 
+/** A mail found by `messages.search()`, with the address it was sent to. */
+export interface SearchResult extends MessageSummary {
+  address: string;
+  site_name: string;
+}
+
 export interface Message extends MessageSummary {
   envelope_from: string | null;
   envelope_to: string | null;
