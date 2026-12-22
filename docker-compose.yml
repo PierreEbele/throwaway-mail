@@ -10,6 +10,10 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    # Every variable from .env reaches the app (see .env.example for the list); those below only set defaults.
+    env_file:
+      - path: .env
+        required: false
     environment:
       APP_URL: ${APP_URL:-https://${APP_DOMAIN:-localhost}}
       APP_EXTRA_URLS: ${APP_EXTRA_URLS:-}
