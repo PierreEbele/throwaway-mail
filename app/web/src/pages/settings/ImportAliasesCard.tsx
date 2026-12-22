@@ -123,7 +123,7 @@ export function ImportAliasesCard() {
         <div data-testid="import-report">
           <p>{t.summary(FORMAT_NAMES[report.format] ?? report.format, report.total, report.created, report.dry_run, report.skipped)}</p>
           <div className="mt-2 max-h-72 overflow-auto rounded border border-zinc-200 dark:border-zinc-800">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs rtable">
               <thead className="sticky top-0 bg-zinc-50 text-zinc-500 dark:bg-zinc-900">
                 <tr>
                   <th className="p-1">{t.source}</th>
@@ -135,10 +135,14 @@ export function ImportAliasesCard() {
               <tbody>
                 {report.rows.map((r, i) => (
                   <tr key={i} className="border-t border-zinc-200 dark:border-zinc-800">
-                    <td className="p-1 font-mono">{r.source}</td>
-                    <td className="font-mono">{r.email ?? (r.action === "create" ? t.random : "—")}</td>
-                    <td>{r.site_name}</td>
-                    <td className={r.action === "skip" ? "text-amber-700 dark:text-amber-400" : ""}>
+                    <td data-label={t.source} className="p-1 font-mono">
+                      {r.source}
+                    </td>
+                    <td data-label={t.newAddress} className="font-mono">
+                      {r.email ?? (r.action === "create" ? t.random : "—")}
+                    </td>
+                    <td data-label={t.site}>{r.site_name}</td>
+                    <td data-label={t.result} className={r.action === "skip" ? "text-amber-700 dark:text-amber-400" : ""}>
                       {r.action === "skip" ? r.reason : r.status === "paused" ? t.createPaused : t.create}
                     </td>
                   </tr>

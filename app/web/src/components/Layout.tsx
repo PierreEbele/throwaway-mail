@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { del, patch, post } from "../api";
@@ -227,9 +227,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col" onClick={(e) => (e.target as HTMLElement).closest("a") && onNavigate?.()}>
       <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-        <span className="grid size-7 place-items-center rounded-md bg-zinc-900 font-mono text-sm font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
-          @
-        </span>
+        <Logo />
         <span className="font-semibold tracking-tight">Throwaway Mail</span>
       </div>
       <nav aria-label={t.mailbox} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
@@ -398,6 +396,10 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function Logo() {
+  return <img src="/favicon.svg" alt="" className="size-7 shrink-0" />;
+}
+
 /** App shell. `bare` pages (the mailbox) fill the whole area and manage their own scrolling. */
 /** Public demo (DEMO_MODE): explains what is read-only and when the data is reset. */
 function DemoBanner() {
@@ -415,6 +417,15 @@ function DemoBanner() {
 export function Layout({ children, bare }: { children: ReactNode; bare?: boolean }) {
   const [open, setOpen] = useState(false);
   const t = useT().common;
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname, loc.search]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("keydown", onKey);
+    document.querySelector<HTMLElement>("#mobile-nav a")?.focus();
+    return () => removeEventListener("keydown", onKey);
+  }, [open]);
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden">
       <DemoBanner />
@@ -425,20 +436,41 @@ export function Layout({ children, bare }: { children: ReactNode; bare?: boolean
         >
           {t.nav.skip}
         </a>
-        <header className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 md:hidden dark:border-zinc-800 dark:bg-zinc-950">
-          <span className="font-semibold tracking-tight">Throwaway Mail</span>
-          <button className="btn-ghost" aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen(!open)}>
-            {open ? t.close : t.nav.menu}
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 bg-zinc-50/95 px-2 backdrop-blur md:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
+          <button
+            className="btn-ghost size-9 px-0"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            aria-label={t.nav.menu}
+            onClick={() => setOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
           </button>
+          <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
+            <Logo />
+            Throwaway Mail
+          </Link>
         </header>
-        {open && (
+        {/* Phone navigation: a drawer over the page, closed by the backdrop, Escape or following a link. */}
+        <div className={`fixed inset-0 z-40 md:hidden ${open ? "" : "pointer-events-none"}`} aria-hidden={!open} inert={!open}>
+          <button
+            tabIndex={-1}
+            aria-label={t.close}
+            className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`}
+            onClick={() => setOpen(false)}
+          />
           <div
             id="mobile-nav"
-            className="max-h-[70dvh] overflow-hidden border-b border-zinc-200 bg-zinc-50 md:hidden dark:border-zinc-800 dark:bg-zinc-950"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.nav.menu}
+            className={`absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-zinc-200 bg-zinc-50 shadow-xl transition-transform duration-200 ease-out dark:border-zinc-800 dark:bg-zinc-950 ${open ? "translate-x-0" : "-translate-x-full"}`}
           >
             <Sidebar onNavigate={() => setOpen(false)} />
           </div>
-        )}
+        </div>
         <aside className="hidden w-60 shrink-0 border-r border-zinc-200 bg-zinc-50 md:block dark:border-zinc-800 dark:bg-zinc-950">
           <Sidebar />
         </aside>

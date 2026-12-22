@@ -8,14 +8,12 @@ export const PASSWORD_MIN = 10;
 /** Centered card shared by the login, setup and invite pages. */
 export function AuthCard({ subtitle, error, children }: { subtitle: string; error?: unknown; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="card w-full max-w-sm p-6">
-        <div className="mb-6 flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="size-8" />
-          <div>
-            <h1 className="text-xl font-semibold">Throwaway Mail</h1>
-            <p className="text-sm text-zinc-500">{subtitle}</p>
-          </div>
+    <main className="flex min-h-dvh items-center justify-center bg-zinc-50 bg-[radial-gradient(ellipse_at_top,rgb(184_70_31/0.08),transparent_60%)] p-4 dark:bg-zinc-950 dark:bg-[radial-gradient(ellipse_at_top,rgb(184_70_31/0.15),transparent_60%)]">
+      <div className="card w-full max-w-sm p-8 shadow-xl shadow-zinc-900/5">
+        <div className="mb-8 text-center">
+          <img src="/favicon.svg" alt="" className="mx-auto size-12" />
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight">Throwaway Mail</h1>
+          <p className="mt-1 text-sm text-zinc-500">{subtitle}</p>
         </div>
         {!!error && (
           <div className="mb-4">

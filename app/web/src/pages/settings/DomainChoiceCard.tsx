@@ -111,7 +111,7 @@ export function SiteRejectionsCard() {
       {!q.data?.length ? (
         <p className="mt-2 text-zinc-500">{t.noReport}</p>
       ) : (
-        <table className="mt-2 w-full text-left">
+        <table className="mt-2 w-full text-left rtable">
           <thead className="text-xs text-zinc-500">
             <tr>
               <th className="py-1">{t.site}</th>
@@ -123,10 +123,16 @@ export function SiteRejectionsCard() {
           <tbody>
             {q.data.map((r) => (
               <tr key={`${r.site}|${r.domain}`} className="border-t border-zinc-200 dark:border-zinc-800">
-                <td className="py-1">{r.site}</td>
-                <td className="font-mono">@{r.domain}</td>
-                <td>{formatNumber(r.reports)}</td>
-                <td className="text-zinc-500">{timeAgo(r.last_at)}</td>
+                <td data-label={t.site} className="py-1">
+                  {r.site}
+                </td>
+                <td data-label={t.domain} className="font-mono">
+                  @{r.domain}
+                </td>
+                <td data-label={t.reports}>{formatNumber(r.reports)}</td>
+                <td data-label={t.last} className="text-zinc-500">
+                  {timeAgo(r.last_at)}
+                </td>
               </tr>
             ))}
           </tbody>

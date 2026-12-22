@@ -83,7 +83,7 @@ export function AuditPage() {
       {log.isLoading && <Spinner />}
       <ErrorText error={log.error} />
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm rtable">
           <thead className="text-left text-xs text-zinc-500 uppercase">
             <tr>
               <th className="px-4 py-2">{t.when}</th>
@@ -97,12 +97,24 @@ export function AuditPage() {
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {log.data?.entries.map((e) => (
               <tr key={e.id}>
-                <td className="px-4 py-2 whitespace-nowrap">{fullDate(e.created_at)}</td>
-                <td className="px-4 py-2 font-mono">{e.action}</td>
-                <td className="px-4 py-2 text-xs">{e.user_email ?? (e.user_id ? e.user_id : "—")}</td>
-                <td className="px-4 py-2 font-mono text-xs">{e.target}</td>
-                <td className="px-4 py-2 font-mono text-xs break-all">{e.meta ? JSON.stringify(e.meta) : ""}</td>
-                <td className="px-4 py-2 text-xs">{e.ip}</td>
+                <td data-label={t.when} className="px-4 py-2 whitespace-nowrap">
+                  {fullDate(e.created_at)}
+                </td>
+                <td data-label={t.action} className="px-4 py-2 font-mono">
+                  {e.action}
+                </td>
+                <td data-label={t.by} className="px-4 py-2 text-xs">
+                  {e.user_email ?? (e.user_id ? e.user_id : "—")}
+                </td>
+                <td data-label={t.target} className="px-4 py-2 font-mono text-xs">
+                  {e.target}
+                </td>
+                <td data-label={t.details} className="px-4 py-2 font-mono text-xs break-all">
+                  {e.meta ? JSON.stringify(e.meta) : ""}
+                </td>
+                <td data-label={t.ip} className="px-4 py-2 text-xs">
+                  {e.ip}
+                </td>
               </tr>
             ))}
           </tbody>

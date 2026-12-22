@@ -65,7 +65,7 @@ export function HealthPage() {
           </div>
           <section className="card p-5">
             <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">{t.domains}</h2>
-            <table className="mt-2 w-full text-sm">
+            <table className="mt-2 w-full text-sm rtable">
               <thead className="text-left text-xs text-zinc-500">
                 <tr>
                   <th className="py-1">{t.domain}</th>
@@ -79,18 +79,21 @@ export function HealthPage() {
                   const quiet = !d.last_ingest_at || Date.now() - d.last_ingest_at > 7 * 86400_000;
                   return (
                     <tr key={d.name} className="border-t border-zinc-100 dark:border-zinc-800">
-                      <td className="py-1.5 font-mono">{d.name}</td>
-                      <td>
+                      <td data-label={t.domain} className="py-1.5 font-mono">
+                        {d.name}
+                      </td>
+                      <td data-label={t.status}>
                         <Badge value={d.status === "active" && d.dns_missing ? "error" : d.status} />
                         {d.dns_missing ? <span className="ml-1 text-xs text-red-600">{t.dnsMissing(d.dns_missing)}</span> : null}
                       </td>
                       <td
+                        data-label={t.lastMail}
                         className={quiet ? "text-amber-700 dark:text-amber-400" : ""}
                         title={quiet ? t.quiet(d.transport === "imap") : undefined}
                       >
                         {timeAgo(d.last_ingest_at)}
                       </td>
-                      <td>
+                      <td data-label={t.lastCheck}>
                         {d.transport === "imap" ? t.poll(timeAgo(d.last_poll_at)) : timeAgo(d.last_checked_at)}
                         {d.last_poll_error && <span className="ml-1 text-xs text-red-600">{d.last_poll_error}</span>}
                       </td>

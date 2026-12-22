@@ -207,7 +207,7 @@ export function KeysPage() {
       {keys.data?.length === 0 && <EmptyState title={t.empty} />}
       {!!keys.data?.length && (
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm rtable">
             <thead className="text-left text-xs text-zinc-500 uppercase">
               <tr>
                 <th className="px-4 py-2">{t.colName}</th>
@@ -224,9 +224,13 @@ export function KeysPage() {
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {keys.data.map((k) => (
                 <tr key={k.id} className={k.revoked_at ? "opacity-50" : ""}>
-                  <td className="px-4 py-2">{k.name}</td>
-                  <td className="px-4 py-2 font-mono">{k.prefix}…</td>
-                  <td className="px-4 py-2">
+                  <td data-label={t.colName} className="px-4 py-2">
+                    {k.name}
+                  </td>
+                  <td data-label={t.prefix} className="px-4 py-2 font-mono">
+                    {k.prefix}…
+                  </td>
+                  <td data-label={t.scope} className="px-4 py-2">
                     {k.scope === "read" ? t.scopeRead : t.scopeFullShort}
                     {k.address_ids && (
                       <span className="block text-xs text-zinc-500" title={k.address_ids.map((id) => addrLabel.get(id) ?? id).join(", ")}>
@@ -239,16 +243,20 @@ export function KeysPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label={t.expires} className="px-4 py-2">
                     {k.expires_at ? (
                       <span className={k.expires_at < Date.now() ? "text-red-600" : ""}>{fullDate(k.expires_at)}</span>
                     ) : (
                       t.never
                     )}
                   </td>
-                  <td className="px-4 py-2">{fullDate(k.created_at)}</td>
-                  <td className="px-4 py-2">{timeAgo(k.last_used_at)}</td>
-                  <td className="px-4 py-2 text-right">
+                  <td data-label={t.created} className="px-4 py-2">
+                    {fullDate(k.created_at)}
+                  </td>
+                  <td data-label={t.lastUsed} className="px-4 py-2">
+                    {timeAgo(k.last_used_at)}
+                  </td>
+                  <td data-label="" className="px-4 py-2 text-right">
                     {k.revoked_at ? (
                       <Badge value="archived">{t.revoked}</Badge>
                     ) : (

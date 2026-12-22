@@ -13,6 +13,13 @@
   color-scheme: dark;
 }
 
+/* Grid children may shrink below their content, so long addresses and names truncate instead of overflowing. */
+@layer base {
+  :where(.grid) > * {
+    min-width: 0;
+  }
+}
+
 dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
@@ -51,4 +58,47 @@ dialog::backdrop {
 
 @utility badge {
   @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+}
+
+/*
+ * Tables that turn into stacked cards on phones: each cell shows its column name (data-label) on the left.
+ * Cells with an empty data-label (action buttons) are right-aligned without a label.
+ */
+@media (width < 64rem) {
+  .rtable thead {
+    display: none;
+  }
+  .rtable,
+  .rtable tbody,
+  .rtable tr,
+  .rtable td {
+    display: block;
+    width: 100%;
+  }
+  .rtable tr {
+    padding-block: 0.5rem;
+  }
+  .rtable td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.25rem 1rem;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rtable td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    color: var(--color-zinc-500);
+    text-align: left;
+  }
+  .rtable td[data-label=""]::before {
+    content: none;
+  }
+  .rtable td[data-label=""] {
+    justify-content: flex-end;
+  }
 }

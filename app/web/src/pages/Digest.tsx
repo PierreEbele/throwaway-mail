@@ -19,10 +19,10 @@ function List({ title, items, empty, extra }: { title: string; items: Address[];
         <ul className="mt-2 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
           {items.map((a) => (
             <li key={a.id}>
-              <Link to={`/addresses/${a.id}`} className="flex items-baseline gap-2 py-1.5 hover:underline">
-                <span className="truncate font-medium">{a.site_name}</span>
-                <span className="truncate font-mono text-xs text-zinc-500">{a.email}</span>
-                {extra && <span className="ml-auto shrink-0 text-xs text-zinc-500">{extra(a)}</span>}
+              <Link to={`/addresses/${a.id}`} className="flex flex-wrap items-baseline gap-x-2 py-1.5 hover:underline">
+                <span className="max-w-full truncate font-medium">{a.site_name}</span>
+                <span className="hidden min-w-0 flex-1 truncate font-mono text-xs text-zinc-500 sm:inline">{a.email}</span>
+                {extra && <span className="ml-auto max-w-full truncate text-xs text-zinc-500">{extra(a)}</span>}
               </Link>
             </li>
           ))}
@@ -103,7 +103,7 @@ export function DigestPage() {
       {q.isLoading && <Spinner />}
       <ErrorText error={q.error} />
       {d && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <List title={t.leaks} items={d.leaks} empty={t.noLeaks} extra={(a) => `${a.leak!.sender} · ${timeAgo(a.leak!.at)}`} />
           <section className="card p-5" aria-label={t.busiest}>
             <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">{t.busiest}</h2>
@@ -114,7 +114,7 @@ export function DigestPage() {
                 {d.busiest.map((b) => (
                   <li key={b.address.id}>
                     <Link to={`/addresses/${b.address.id}`} className="flex items-baseline gap-2 py-1.5 hover:underline">
-                      <span className="truncate font-medium">{b.address.site_name}</span>
+                      <span className="min-w-0 truncate font-medium">{b.address.site_name}</span>
                       <span className="ml-auto shrink-0 tabular-nums text-zinc-500">{t.mailCount(b.count)}</span>
                     </Link>
                   </li>
