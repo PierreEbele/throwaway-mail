@@ -6,6 +6,7 @@ import { baseDomain, senderDomain } from "../../lib/senders.js";
 import { notify } from "../notify.js";
 import { useUpShares } from "../share-access.js";
 import { notifyShareVisitors } from "../share-push.js";
+import { textPreview } from "../../lib/preview.js";
 
 type Db = Pick<Deps["db"], "insert" | "update">;
 
@@ -52,7 +53,7 @@ export function afterStore(deps: Deps, m: StoredMail): void {
   const { address, rcpt } = m;
   const link = addressLink(deps, address);
   const site = address.siteName;
-  const preview = (m.preview ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const preview = textPreview(m.preview, 200);
   const data = { address_id: address.id, address: rcpt, site, message_id: m.messageId, from: m.from, subject: m.subject, preview };
   const pushes: Promise<unknown>[] = [
     notify(

@@ -37,6 +37,7 @@ import {
 import { setState } from "../services/state.js";
 import { vapidKeys } from "../services/webpush.js";
 import { OutboundUrlError, checkOutboundUrl } from "../lib/outbound.js";
+import { textPreview } from "../lib/preview.js";
 
 /** Push subscriptions a share accepts (one per visitor browser). */
 const MAX_SUBSCRIPTIONS = 200;
@@ -145,7 +146,7 @@ function visitorSummary(s: Share, m: Message, items: ExtractedItem[]) {
     from_name: m.fromName,
     subject: m.subject,
     received_at: m.receivedAt,
-    preview: (m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 160),
+    preview: textPreview(m.text, 160),
     code: ex.code?.value ?? null,
     attachments: m.attachmentsJson
       ? (JSON.parse(m.attachmentsJson) as Array<{ filename: string | null; mime_type: string; size: number }>).map((a) => ({

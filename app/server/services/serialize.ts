@@ -3,6 +3,7 @@ import { parseList } from "../lib/senders.js";
 import { candidatesOf } from "./unsubscribe.js";
 import { safeMailto } from "../lib/listheaders.js";
 import type { Address, Destination, Domain, ExtractedItem, Message, User } from "../db/schema.js";
+import { textPreview } from "../lib/preview.js";
 
 export function userOut(u: User) {
   return {
@@ -119,7 +120,7 @@ export function itemsOut(items: ExtractedItem[]) {
 
 export function messageSummaryOut(m: Message, items: ExtractedItem[]) {
   const ex = itemsOut(items);
-  const preview = (m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+  const preview = textPreview(m.text, 160);
   return {
     id: m.id,
     address_id: m.addressId,
