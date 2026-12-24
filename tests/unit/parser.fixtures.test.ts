@@ -5,7 +5,7 @@ import PostalMime from "postal-mime";
 import { parseMessage } from "../../app/server/parser/index.js";
 
 const dir = path.join(__dirname, "..", "fixtures");
-const expected: Record<string, { code: string | null; link?: string; noLink?: boolean }> = JSON.parse(
+const expected: Record<string, { code: string | null; link?: string; noLink?: boolean; linkLabels?: string[] }> = JSON.parse(
   fs.readFileSync(path.join(dir, "expected.json"), "utf8"),
 );
 
@@ -25,6 +25,7 @@ describe("parser fixtures", () => {
         expect(result.code!.confidence).toBeGreaterThan(0.3);
       }
       if (exp.link) expect(result.links.map((l) => l.url).join("\n")).toContain(exp.link);
+      if (exp.linkLabels) expect(result.links.map((l) => l.label)).toEqual(exp.linkLabels);
       if (exp.noLink) expect(result.links).toEqual([]);
     });
   }

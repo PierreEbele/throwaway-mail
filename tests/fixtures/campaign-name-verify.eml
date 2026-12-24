@@ -1,0 +1,23 @@
+From: Planner <hello@planner.example>
+To: alias@example.test
+Subject: Confirm your email
+Date: Wed, 09 Dec 2026 10:00:00 +0000
+Message-ID: <campaign-name-verify.eml@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b0undary"
+
+--b0undary
+Content-Type: text/plain; charset="utf-8"
+
+Confirm your email (https://auth.planner.example/verify-account?jwt=abcdefghijklmnop&utm_source=custo&utm_medium=email_action&utm_campaign=Email+Verification+%28SH+-+06%2F23%29)
+
+Planner (https://account.planner.example/channels?utm_source=custo&utm_medium=email_action&utm_campaign=Email+Verification+%28SH+-+06%2F23%29)
+Threads (https://www.threads.example/@planner?utm_source=custo&utm_medium=email_action&utm_campaign=Email+Verification+%28SH+-+06%2F23%29)
+
+--b0undary
+Content-Type: text/html; charset="utf-8"
+
+<a href="https://auth.planner.example/verify-account?jwt=abcdefghijklmnop&amp;utm_source=custo&amp;utm_medium=email_action&amp;utm_campaign=Email+Verification+%28SH+-+06%2F23%29">Confirm your email</a>
+<a href="https://account.planner.example/channels?utm_source=custo&amp;utm_medium=email_action&amp;utm_campaign=Email+Verification+%28SH+-+06%2F23%29">Planner</a>
+<a href="https://www.threads.example/@planner?utm_source=custo&amp;utm_medium=email_action&amp;utm_campaign=Email+Verification+%28SH+-+06%2F23%29">Threads</a>
+--b0undary--

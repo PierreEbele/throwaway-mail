@@ -67,7 +67,7 @@ export function parseMessage(full: ParseInput): ParseResult {
   }
   const best = candidates[0] && candidates[0].score >= CODE_THRESHOLD ? candidates[0] : null;
   const alternatives = candidates.filter((c) => c !== best && c.score >= ALTERNATIVE_THRESHOLD).slice(0, 4);
-  const links = extractLinks({ text: input.text ?? (input.html ? null : text), html: input.html }).slice(0, 5);
+  const links = extractLinks({ text: input.text ?? (input.html ? null : text), html: input.html });
   return {
     code: best ? toParsed(best) : null,
     alternatives: alternatives.map(toParsed),

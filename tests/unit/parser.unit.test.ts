@@ -64,6 +64,46 @@ describe("links", () => {
     const r = parseMessage({ text: "Unsubscribe https://a.io/unsubscribe?token=abcdefghijkl" });
     expect(r.links).toEqual([]);
   });
+
+  const links = (input: { text?: string; html?: string }) => parseMessage(input).links.map((l) => [l.label, l.url]);
+  const token = "token=abcdefgh12";
+  it("lists a button once when the mail repeats it with other tracking URLs or as a bare URL", () => {
+    const html = `<a href="https://t.ex.test/c/1"><img alt="Confirm my account"></a> <a href="https://t.ex.test/c/2">Confirm my account</a>
+      or copy <a href="https://t.ex.test/c/3">https://ex.test/confirm?${token}</a>`;
+    expect(links({ html, text: "Confirm my account (https://t.ex.test/c/4)" })).toHaveLength(1);
+    expect(links({ html })[0]![0]).toBe("Confirm my account");
+  });
+  it("never uses a URL as the label", () => {
+    const url = `https://ex.test/confirm?${token}`;
+    expect(links({ html: `<a href="${url}">${url}</a>` })).toEqual([[undefined, url]]);
+  });
+  it("uses the text part when the HTML part has no useful link", () =>
+    expect(links({ html: "<p>Hello</p>", text: `Confirm your account: https://ex.test/confirm?${token}` })).toEqual([
+      ["Confirm your account", `https://ex.test/confirm?${token}`],
+    ]));
+  it("labels a text link with the words before it, never with another URL", () => {
+    const verify = `https://ex.test/verify?${token}`;
+    expect(links({ text: `Verify your email [${verify}]` })).toEqual([["Verify your email", verify]]);
+    expect(links({ text: `Click to verify your email:\n\n${verify}\n` })).toEqual([["Click to verify your email", verify]]);
+    expect(links({ text: `Home https://ex.test/?utm_campaign=Verification+%28x%29&utm_id=1 ${verify}` })).toEqual([[undefined, verify]]);
+    expect(links({ text: `https://ex.test/home\n${verify}` })).toEqual([[undefined, verify]]);
+  });
+  it("ignores campaign names in tracking parameters", () =>
+    expect(
+      links({ html: `<a href="https://ex.test/blog?utm_campaign=Email+Verification&utm_content=${"a".repeat(20)}">Blog</a>` }),
+    ).toEqual([]));
+  it("tells confirming a subscription from managing subscriptions", () => {
+    const a = (label: string) => links({ html: `<a href="https://t.ex.test/c/${"a".repeat(40)}">${label}</a>` });
+    expect(a("Confirm your subscription")).toHaveLength(1);
+    expect(a("Confirmer mon abonnement")).toHaveLength(1);
+    expect(a("Vous aimez les promos ? Vérifiez vos abonnements")).toEqual([]);
+  });
+  it("keeps two different actions of similar weight, and drops much weaker ones", () => {
+    const html = `<a href="https://ex.test/invite/accept?${token}">Accept the invitation and confirm</a>
+      <a href="https://ex.test/verify?${token}">Verify it is you</a> <a href="https://ex.test/login?x=1&key=abcdefgh12">Log in</a>`;
+    expect(links({ html }).map(([label]) => label)).toEqual(["Verify it is you", "Accept the invitation and confirm"]);
+  });
+  it("skips malformed URLs", () => expect(links({ html: '<a href="https://[bad/verify">Verify</a>' })).toEqual([]));
 });
 
 describe("html to text", () => {

@@ -144,5 +144,15 @@
   },
   "mjml-zero-font-code.eml": {
     "code": "274905"
+  },
+  "tracked-verify-many-links.eml": {
+    "code": null,
+    "link": "links.game.example",
+    "linkLabels": ["Verify Email"]
+  },
+  "campaign-name-verify.eml": {
+    "code": null,
+    "link": "auth.planner.example/verify-account",
+    "linkLabels": ["Confirm your email"]
   }
 }
