@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { CodeResult } from "../../types";
 import { CopyButton, Spinner } from "../../components/ui";
+import { LinkList } from "../../components/MailLinks";
 import { useT } from "../../i18n";
 import { formatNumber } from "../../util";
 import { timeAgo } from "../../util";
@@ -45,22 +46,7 @@ export function CodeCard({ code }: { code: UseQueryResult<CodeResult | null> }) 
       {code.data && code.data.links.length > 0 && (
         <div className="mt-4">
           <h3 className="text-sm font-semibold">{t.links}</h3>
-          <ul className="mt-1 space-y-1">
-            {code.data.links.map((l) => (
-              <li key={l.url} className="flex items-center gap-2 text-sm">
-                <a
-                  href={l.url}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  className="truncate text-zinc-900 underline-offset-2 hover:underline dark:text-zinc-100"
-                  title={l.url}
-                >
-                  {l.label || l.url}
-                </a>
-                <CopyButton text={l.url} label={t.copyLink} className="btn-ghost px-2 py-0.5 text-xs" />
-              </li>
-            ))}
-          </ul>
+          <LinkList links={code.data.links} copyLabel={t.copyLink} />
         </div>
       )}
     </section>

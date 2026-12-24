@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, patch } from "../../api";
 import type { MessageFull } from "../../types";
 import { Badge, CopyButton, ErrorText, Spinner, confirmAction, useToast } from "../../components/ui";
+import { MailText } from "../../components/MailLinks";
 import { PaperclipIcon, ShieldIcon } from "../../components/icons";
 import { invalidate, invalidateMessage } from "../../queries";
 import { formatBytes, formatNumber, fullDate } from "../../util";
@@ -246,7 +247,7 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
         <pre
           className={`${fill ? "min-h-96 flex-1" : "max-h-[60vh]"} overflow-auto rounded-lg bg-zinc-50 p-4 font-sans text-[15px] leading-relaxed whitespace-pre-wrap dark:bg-zinc-800`}
         >
-          {m.text ?? tm.noText}
+          {m.text ? <MailText text={m.text} /> : tm.noText}
         </pre>
       )}
       {mode === "headers" &&

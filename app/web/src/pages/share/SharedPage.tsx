@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CopyButton, ErrorText, Modal, Spinner, useToast } from "../../components/ui";
+import { LinkList, MailText } from "../../components/MailLinks";
 import { emailDoc } from "../address/MessageView";
 import { formatBytes, fullDate, timeAgo } from "../../util";
 import { useT } from "../../i18n";
@@ -447,15 +448,7 @@ function OpenMessage({
           {m.extracted.links.length > 0 && (
             <div className="card p-4">
               <p className="mb-1 text-xs text-zinc-500 uppercase">{t.links}</p>
-              <ul className="space-y-1 text-sm">
-                {m.extracted.links.map((l) => (
-                  <li key={l.url} className="truncate">
-                    <a href={l.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-400">
-                      {l.label || l.url}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <LinkList links={m.extracted.links} />
             </div>
           )}
           {m.html && m.text && (
@@ -484,7 +477,7 @@ function OpenMessage({
           )}
           {mode === "text" && (
             <pre className="max-h-[65vh] overflow-auto rounded-md bg-zinc-100 p-3 text-sm whitespace-pre-wrap dark:bg-zinc-800">
-              {m.text}
+              <MailText text={m.text ?? ""} />
             </pre>
           )}
           {m.attachments.length > 0 && (
