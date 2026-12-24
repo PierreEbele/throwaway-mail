@@ -11,7 +11,7 @@ import { AddressMenu } from "./AddressMenu";
 import { AddressRow } from "./AddressRow";
 import { SelectionBar } from "./SelectionBar";
 import { StaleDialog } from "./StaleDialog";
-import { QUICK_FILTERS, STALE_DAYS, useCategories, useSavedSearches, useStale } from "./shared";
+import { QUICK_FILTERS, STALE_DAYS, addressSearch, useCategories, useSavedSearches, useStale } from "./shared";
 import { useT } from "../../i18n";
 
 /** Middle pane: the addresses of a folder. */
@@ -152,8 +152,10 @@ export function AddressList({ folder, activeId }: { folder: string; activeId?: s
       const targets = selected.size ? [...selected] : activeId ? [activeId] : [];
       const current = ordered.find((x) => x.id === activeId);
       const cats = categories.data ?? [];
-      const go = (a?: Address) => a && nav(`/addresses/${a.id}${sp.toString() ? `?${sp}` : ""}`);
+      const go = (a?: Address) => a && nav(`/addresses/${a.id}${addressSearch(sp)}`);
       const idx = ordered.findIndex((x) => x.id === activeId);
+      // With a mail open, j / k go through the mails (MessageReader).
+      if ((e.key === "j" || e.key === "k") && activeId && sp.has("message")) return;
       if (e.key === "n") setCreating(true);
       else if (e.key === "/") document.getElementById("addr-search")?.focus();
       else if (e.key === "j") go(ordered[idx + 1] ?? ordered[0]);
@@ -182,7 +184,7 @@ export function AddressList({ folder, activeId }: { folder: string; activeId?: s
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, activeId, ordered, categories.data, nav, sp, onSelect, bulk, folder, byId, refresh, toast, t]);
-  const search = sp.toString() ? `?${sp.toString()}` : "";
+  const search = addressSearch(sp);
   const staleCount = stale.data?.length ?? 0;
 
   return (

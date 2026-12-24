@@ -5,7 +5,7 @@ import { del, patch, post } from "../../api";
 import type { Address, Category } from "../../types";
 import { confirmAction, useToast } from "../../components/ui";
 import { invalidateAddress, useShares } from "../../queries";
-import { DOT } from "./shared";
+import { DOT, addressSearch } from "./shared";
 import { useT } from "../../i18n";
 
 type MenuItem = { label: string; onSelect: () => void; danger?: boolean; checked?: boolean; dot?: string } | "sep" | { heading: string };
@@ -46,7 +46,7 @@ export function AddressMenu({
     );
   };
   const update = (body: Record<string, unknown>, done?: string) => run(() => patch(`/v1/addresses/${a.id}`, body), done);
-  const search = sp.toString() ? `?${sp.toString()}` : "";
+  const search = addressSearch(sp);
 
   const items: MenuItem[] = [
     {

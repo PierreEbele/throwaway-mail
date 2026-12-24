@@ -87,3 +87,10 @@ export function useFolder() {
   return sp.get("folder") ?? "inbox";
 }
 export const folderHref = (folder: string) => (folder === "inbox" ? "/" : `/?folder=${encodeURIComponent(folder)}`);
+
+/** Query string to keep when going to another address: the folder, but not the open mail, which belongs to the current one. */
+export function addressSearch(sp: URLSearchParams) {
+  const n = new URLSearchParams(sp);
+  n.delete("message");
+  return n.size ? `?${n}` : "";
+}
