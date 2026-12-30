@@ -13,6 +13,7 @@ import { backfillAuthResults } from "./services/maintenance.js";
 import { scheduledBackup } from "./services/backup/index.js";
 import { probeTick } from "./services/probe.js";
 import { startSubmission } from "./services/submission.js";
+import { processPaperlessOutbox } from "./services/paperless.js";
 import { processWebhookOutbox } from "./services/webhooks.js";
 import { resetDemo } from "./services/demo.js";
 
@@ -125,6 +126,16 @@ const outboxTimer = setInterval(() => {
     .finally(() => (outboxRunning = false));
 }, 15_000);
 outboxTimer.unref();
+let paperlessRunning = false;
+const paperlessTimer = setInterval(() => {
+  if (paperlessRunning) return;
+  paperlessRunning = true;
+  processPaperlessOutbox(deps)
+    .catch((e) => logger.error("Paperless outbox job crashed", { err: e as Error }))
+    .finally(() => (paperlessRunning = false));
+}, 30_000);
+paperlessTimer.unref();
+if (config.PAPERLESS_URL) logger.info("Paperless", { url: config.PAPERLESS_URL, routes: config.paperlessRoutes.length });
 
 let demoTimer: NodeJS.Timeout | null = null;
 if (config.DEMO_MODE) {
@@ -150,6 +161,7 @@ function shutdown(signal: string) {
   clearInterval(reminderTimer);
   clearInterval(probeTimer);
   clearInterval(outboxTimer);
+  clearInterval(paperlessTimer);
   clearInterval(summaryTimer);
   if (backupTimer) clearInterval(backupTimer);
   if (demoTimer) clearInterval(demoTimer);

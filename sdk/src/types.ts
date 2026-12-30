@@ -39,6 +39,8 @@ export interface Address {
   leak: { sender: string; at: number | null } | null;
   unread_count: number;
   message_count: number;
+  /** Its mail is sent to Paperless-ngx. */
+  paperless?: boolean;
 }
 
 export interface ExtractedCode {
@@ -82,6 +84,9 @@ export interface MessageSummary {
   unsubscribe: { url: string | null; mailto: string | null; one_click: boolean; done_at: number | null } | null;
   code: string | null;
   has_links: boolean;
+  /** Paperless-ngx: null when the mail is not sent there; "refused": some file was. */
+  paperless: "pending" | "sent" | "refused" | "failed" | null;
+  paperless_error: string | null;
 }
 
 /** A mail found by `messages.search()`, with the address it was sent to. */

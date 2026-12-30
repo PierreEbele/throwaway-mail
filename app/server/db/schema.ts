@@ -394,6 +394,9 @@ export const messages = sqliteTable(
     quarantinedAt: integer("quarantined_at"),
     /** A rule asked to remove attachments from the forwarded copy. */
     stripAttachments: integer("strip_attachments", { mode: "boolean" }).notNull().default(false),
+    /** Paperless-ngx: waiting, every file accepted, some file refused, or given up (null: not sent there). */
+    paperless: text("paperless", { enum: ["pending", "sent", "refused", "failed"] }),
+    paperlessError: text("paperless_error"),
   },
   (t) => [
     uniqueIndex("messages_address_msgid_uq").on(t.addressId, t.messageIdHeader),
@@ -731,6 +734,24 @@ export const messageRaw = sqliteTable("message_raw", {
   /** Deleted after this time (null: kept as long as the message is quarantined). */
   keepUntil: integer("keep_until"),
 });
+
+/** Mail waiting to be filed in Paperless-ngx (services/paperless.ts); the row goes once Paperless has everything. */
+export const paperlessOutbox = sqliteTable(
+  "paperless_outbox",
+  {
+    messageId: text("message_id")
+      .primaryKey()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    raw: blob("raw", { mode: "buffer" }).notNull(),
+    /** Parts of the mail (itself, attachments) already sent. */
+    done: integer("done").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at").notNull(),
+    lastError: text("last_error"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("paperless_outbox_due_idx").on(t.nextAttemptAt)],
+);
 
 /** Attachments kept for download, only when ATTACHMENTS_KEEP_DAYS is set. */
 export const messageAttachments = sqliteTable(

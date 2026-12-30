@@ -79,7 +79,8 @@ archive, delete.
 - **Attachments** are listed (name, type, size). By default their content is not kept, except inside the original message
   held for forwarded mail (3 days, so a failed delivery can be retried) and for quarantined mail. If the server sets
   `ATTACHMENTS_KEEP_DAYS`, new attachments can be downloaded from the mail for that long, within the size limits (see
-  [Configuration](configuration.md)). Visitors of a share only see their names.
+  [Configuration](configuration.md)). Visitors of a share only see their names. The
+  administrator can also have the mail of an address filed in [Paperless-ngx](configuration.md#paperless-ngx).
 - **Activity** card: mail per week over 12 weeks, mail with a code, top sender domains.
 
 ## Forwarding

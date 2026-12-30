@@ -20,6 +20,12 @@ export const messages = area(
       block: "Block",
       forget: "Forget",
     },
+    paperless: {
+      pending: "Paperless: waiting",
+      sent: "Paperless: filed",
+      refused: "Paperless: partly refused",
+      failed: "Paperless: not filed",
+    },
     list: {
       updated: (n: number) => `${n} message(s) updated`,
       messages: "Messages",
@@ -109,6 +115,12 @@ export const messages = area(
       unblock: "Débloquer",
       block: "Bloquer",
       forget: "Oublier",
+    },
+    paperless: {
+      pending: "Paperless : en attente",
+      sent: "Paperless : classé",
+      refused: "Paperless : refusé en partie",
+      failed: "Paperless : non classé",
     },
     list: {
       updated: (n) => `${n} message(s) mis à jour`,

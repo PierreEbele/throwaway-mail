@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, inArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, inArray, notInArray, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { ApiRouter } from "../lib/http.js";
 import { addressDestinations, addresses, categories, domains, extractedItems, messages, type Address } from "../db/schema.js";
@@ -6,6 +6,7 @@ import { badRequest } from "../lib/errors.js";
 import { addressOut } from "../services/serialize.js";
 import { categoryByName, checkCategory } from "../services/categories.js";
 import { domainOf, repliesUnavailableReason } from "../services/replies.js";
+import { pickRoute } from "../services/paperless.js";
 import { noMailWarning } from "../services/sites.js";
 import { mailMatches } from "../services/search.js";
 import {
@@ -116,6 +117,7 @@ export function registerAddresses(r: ApiRouter) {
           .optional()
           .describe("Only addresses that received mail in the last N hours"),
         leak: z.enum(["true"]).optional().describe("Only addresses with a leak warning"),
+        paperless: z.enum(["true", "false"]).optional().describe("Only addresses whose mail is sent to Paperless-ngx, or only the others"),
         hide_hidden: z.enum(["true", "false"]).optional().describe("Exclude addresses whose category is hidden (used by the Inbox)"),
         limit: z.coerce.number().int().min(1).max(1000).default(500),
         offset: z.coerce.number().int().min(0).default(0),
@@ -147,6 +149,11 @@ export function registerAddresses(r: ApiRouter) {
       }
       if (query.since_hours) conds.push(gt(addresses.lastMessageAt, d.now() - query.since_hours * 3600_000));
       if (query.leak) conds.push(isNotNull(addresses.leakAt));
+      if (query.paperless) {
+        const routed = d.config.paperlessRoutes.map((x) => x.address).filter((x) => pickRoute(d.config, x));
+        const email = sql`${addresses.localPart} || '@' || ${domains.name}`;
+        conds.push(query.paperless === "true" ? inArray(email, routed) : notInArray(email, routed));
+      }
       if (query.hide_hidden === "true") {
         conds.push(
           sql`(${addresses.categoryId} is null or not exists (select 1 from ${categories} where ${categories.id} = ${addresses.categoryId} and ${categories.hidden} = 1))`,
@@ -186,6 +193,7 @@ export function registerAddresses(r: ApiRouter) {
       return c.json({
         addresses: rows.map((x) => ({
           ...addressOut(x.a, x.domain, cnt.get(x.a.id)),
+          paperless: !!pickRoute(d.config, `${x.a.localPart}@${x.domain}`),
           no_mail_warning: noMailWarning(x.a, cnt.get(x.a.id)?.total ?? 0, now, user.noMailWarnMinutes),
         })),
       });

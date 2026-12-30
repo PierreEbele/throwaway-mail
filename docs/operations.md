@@ -134,6 +134,7 @@ The IMAP check is the same as the domain's _Check_ button and updates its status
 | Backup           | `BACKUP_INTERVAL_HOURS` | Local copy + encrypted off-site upload (off by default)                                                                                            |
 | Quiet hours      | 1 min                   | Sends the summary of notifications held back by quiet hours that just ended                                                                        |
 | Delivery probe   | 1 min                   | Sends / checks the end-to-end probe mail when enabled (see below)                                                                                  |
+| Paperless-ngx    | 30 s                    | Retries mail not yet accepted by Paperless, for 3 days ([when set up](configuration.md#paperless-ngx))                                             |
 
 ## End-to-end delivery probe
 

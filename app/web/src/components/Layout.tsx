@@ -6,7 +6,15 @@ import { useToast } from "./ui";
 import { useAuth } from "../auth";
 import { useShares } from "../queries";
 import { useReviewCount } from "../pages/Review";
-import { ADDRESS_DRAG_TYPE, CATEGORY_DRAG_TYPE, DOT, folderHref, useCategories, useSavedSearches } from "../pages/mailbox/shared";
+import {
+  ADDRESS_DRAG_TYPE,
+  CATEGORY_DRAG_TYPE,
+  DOT,
+  folderHref,
+  useCategories,
+  usePaperless,
+  useSavedSearches,
+} from "../pages/mailbox/shared";
 import { CategoryDialog } from "../pages/mailbox/CategoryDialog";
 import { PinIcon } from "./icons";
 import { invalidate } from "../queries";
@@ -58,6 +66,7 @@ function Icon({ d }: { d: string }) {
 }
 const ICONS = {
   inbox: "M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z",
+  paperless: "M7 3h8l4 4v14H7zM14 3v5h5M10 12h6M10 16h6",
   archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
   none: "M4 7h16M4 12h16M4 17h10",
   sort: "M4 6h16M7 12h10M10 18h4",
@@ -193,6 +202,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const review = useReviewCount(!!user);
   const categories = useCategories(!!user);
   const searches = useSavedSearches(!!user);
+  const paperless = usePaperless(!!user).data ?? [];
   const loc = useLocation();
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -236,6 +246,16 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav aria-label={t.mailbox} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
         <Folder to={folderHref("inbox")} active={isFolder("inbox")} icon={<Icon d={ICONS.inbox} />} label={t.inbox} />
         <Folder to={folderHref("pinned")} active={isFolder("pinned")} icon={<PinIcon />} label={t.pinned} />
+        {paperless.length > 0 && (
+          <Folder
+            to={folderHref("paperless")}
+            active={isFolder("paperless")}
+            icon={<Icon d={ICONS.paperless} />}
+            label={t.paperless}
+            count={paperless.length}
+            unread={paperless.reduce((n, a) => n + a.unread_count, 0)}
+          />
+        )}
         {(review.data?.count ?? 0) > 0 && (
           <NavLink to="/review" className={navCls}>
             <Icon d={ICONS.sort} />

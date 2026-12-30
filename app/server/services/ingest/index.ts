@@ -9,6 +9,7 @@ import {
   messageAttachments,
   messageRaw,
   messages,
+  paperlessOutbox,
   type Address,
   type Message,
 } from "../../db/schema.js";
@@ -24,6 +25,7 @@ import { listed, looksLikeLeak, parseList, senderDomain } from "../../lib/sender
 import { boundedInput, runParser } from "../../parser/index.js";
 import { unsubscribeCandidates } from "../../parser/unsubscribe.js";
 import { pauseExpired } from "../reminders.js";
+import { deliverToPaperless, pickRoute } from "../paperless.js";
 import { handleReply, REVERSE_LOCAL_RE } from "../replies.js";
 import { authResult } from "./auth.js";
 import { afterStore, emitBlocked, recordLeak, rejectLockedLeak } from "./effects.js";
@@ -224,10 +226,13 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     emitBlocked(deps, address, rcpt.full, from, "sender_not_site");
     return { action: "reject", reason: "sender_not_site" };
   }
+  // Catch-all mail kept for nobody and quarantined mail are not filed.
+  const paperless = !preservedForward && !effect.quarantine && !!pickRoute(deps.config, rcpt.full);
   const kept = attachmentRows(deps, id, email.attachments, now);
   deps.db.transaction((tx) => {
     tx.insert(messages)
       .values({
+        paperless: paperless ? "pending" : null,
         id,
         addressId: address.id,
         userId: address.userId,
@@ -273,6 +278,10 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     if (effect.quarantine || forwardTo)
       tx.insert(messageRaw)
         .values({ messageId: id, raw: Buffer.from(input.raw), keepUntil: effect.quarantine ? null : now + RAW_KEEP_MS })
+        .run();
+    if (paperless)
+      tx.insert(paperlessOutbox)
+        .values({ messageId: id, raw: Buffer.from(input.raw), nextAttemptAt: now, createdAt: now })
         .run();
     for (const row of kept) tx.insert(messageAttachments).values(row).run();
     const items = [
@@ -338,6 +347,8 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
   });
   recordMatches(deps, effect);
   applyAddressEffects(deps, address, effect, senderAddr);
+  if (paperless)
+    void deliverToPaperless(deps, id).catch((e) => log.error("Paperless delivery crashed", { message_id: id, err: e as Error }));
 
   return forwardTo
     ? { ...(await forwardDecision(deps, address, forwardTo, input.raw, email, rcpt.full, forwardOpts)), message_id: id }

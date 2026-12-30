@@ -114,6 +114,11 @@ export function AddressRow({
                 ⏳{a.max_messages ? ` ${a.message_count}/${a.max_messages}` : ""}
               </span>
             )}
+            {a.paperless && (
+              <span className="rounded bg-teal-100 px-1 text-teal-800 dark:bg-teal-950 dark:text-teal-300" title={t.paperlessTitle}>
+                Paperless
+              </span>
+            )}
             {a.forward_enabled && <span title={t.forwarded}>↪</span>}
             {a.leak && (
               <span className="rounded bg-red-100 px-1 text-red-700 dark:bg-red-950 dark:text-red-300" title={t.leakTitle(a.leak.sender)}>

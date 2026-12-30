@@ -82,7 +82,8 @@ scripts/               simulate-mail, parse-eml, backup, fake-idp
 7. Store the message (with the matched rules, the full header section up to 256 KB, and a raw copy when it is
    quarantined or forwarded: kept 3 days for retries, until release for quarantine), its extracted items and any leak
    event in one transaction.
-8. Publish the live event, send notifications, apply self-destruction.
+8. Publish the live event, send notifications, apply self-destruction, and send the mail to Paperless-ngx when its address has
+   a route (`services/paperless.ts`; the raw copy stays in `paperless_outbox` until Paperless accepted it).
 9. Answer the Worker: plain forwards, `send` copies (PGP-encrypted, or changed: reverse alias, attachments removed,
    headers filtered) and the fallback chain. The Worker reports failed forwards to `POST /ingest/report` (signed like
    `/ingest`, envelope fields `report`/`report`); the app records them in `delivery_failures` with a plain-English

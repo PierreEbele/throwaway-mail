@@ -71,6 +71,13 @@
       "when": 1797932246681,
       "tag": "0009_share_domain",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798628548822,
+      "tag": "0010_paperless_outbox",
+      "breakpoints": true
     }
   ]
 }

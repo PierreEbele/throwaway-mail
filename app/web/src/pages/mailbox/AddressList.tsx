@@ -87,8 +87,12 @@ export function AddressList({ folder, activeId }: { folder: string; activeId?: s
       /* params come from the smart folder */
     } else if (folder === "archived") p.set("status", "archived");
     else if (folder === "pinned") p.set("pinned", "true");
-    else if (folder === "inbox") p.set("hide_hidden", "true");
-    else p.set("category", folder);
+    else if (folder === "paperless") p.set("paperless", "true");
+    else if (folder === "inbox") {
+      p.set("hide_hidden", "true");
+      // They have their own folder.
+      p.set("paperless", "false");
+    } else p.set("category", folder);
     return p.toString();
   }, [debounced, domain, folder, filters, smart]);
   const list = useQuery({
@@ -103,11 +107,13 @@ export function AddressList({ folder, activeId }: { folder: string; activeId?: s
         ? tn.pinned
         : folder === "archived"
           ? tn.archived
-          : folder === "none"
-            ? tn.noCategory
-            : smart
-              ? smart.name
-              : (byId.get(folder)?.name ?? t.category);
+          : folder === "paperless"
+            ? tn.paperless
+            : folder === "none"
+              ? tn.noCategory
+              : smart
+                ? smart.name
+                : (byId.get(folder)?.name ?? t.category);
 
   const pinned = (list.data ?? []).filter((a) => a.pinned && folder !== "pinned");
   const rest = (list.data ?? []).filter((a) => !a.pinned || folder === "pinned");

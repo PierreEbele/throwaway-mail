@@ -1,0 +1,170 @@
+import PostalMime, { type Attachment, type Email } from "postal-mime";
+import { asc, eq, lte } from "drizzle-orm";
+import type { Deps } from "../context.js";
+import type { Config } from "../config.js";
+import { messages, paperlessOutbox, type Message } from "../db/schema.js";
+import type { PaperlessRoute } from "./paperless-routes.js";
+import { emitForwardFailed } from "./ingest/effects.js";
+import { backoffMs } from "./webhooks.js";
+
+/**
+ * Files mail sent to chosen addresses into Paperless-ngx (PAPERLESS_URL, PAPERLESS_ROUTES): the mail itself, its
+ * attachments, or both. The original message waits in paperless_outbox only until Paperless accepted every part (at
+ * most GIVE_UP_MS), so nothing is lost while Paperless is down and nothing is kept afterwards.
+ */
+
+export const GIVE_UP_MS = 3 * 86400_000;
+const TIMEOUT_MS = 60_000;
+/** An attempt in flight holds the row this long (a crash releases it afterwards). */
+const LEASE_MS = 10 * 60_000;
+/** Images shown inside the mail are attachments too: below this size they are logos and icons, above it photos. */
+export const INLINE_IMAGE_MIN = 50 * 1024;
+const MAX_PARTS = 50;
+/** Never documents: signatures, invitations, contact cards. */
+const SKIPPED_TYPES = /^(application\/(pgp-|pkcs7-|x-pkcs7-|pgp$|ics$)|text\/(calendar|x-?vcard|vcard)|message\/(delivery|disposition)-)/i;
+
+/** The route of an address, or null when its mail is not filed. */
+export function pickRoute(config: Pick<Config, "PAPERLESS_URL" | "DEMO_MODE" | "paperlessRoutes">, address: string): PaperlessRoute | null {
+  if (!config.PAPERLESS_URL || config.DEMO_MODE) return null;
+  return config.paperlessRoutes.find((r) => r.address === address.toLowerCase()) ?? null;
+}
+
+const sizeOf = (a: Attachment) => (typeof a.content === "string" ? Buffer.byteLength(a.content) : a.content.byteLength);
+
+function isDocument(a: Attachment): boolean {
+  if (SKIPPED_TYPES.test(a.mimeType) || !sizeOf(a)) return false;
+  // Mail apps mark photos and PDFs as inline too, so only small images are taken for decoration.
+  const inline = a.disposition === "inline" || a.related;
+  return !(inline && /^image\//i.test(a.mimeType) && sizeOf(a) < INLINE_IMAGE_MIN);
+}
+
+export interface Part {
+  filename: string;
+  title?: string;
+  content: Uint8Array;
+}
+
+/** What is sent for one mail, always in the same order (paperless_outbox.done counts the parts already sent). */
+export function mailParts(raw: Uint8Array, email: Email, content: PaperlessRoute["content"]): Part[] {
+  const subject = email.subject?.replace(/\s+/g, " ").trim().slice(0, 120) || "Mail";
+  const safe = (name: string) => name.replace(/[\p{Cc}\p{Cf}\p{Cs}\\/:*?"<>|]/gu, "_").slice(-150);
+  const parts: Part[] = [];
+  if (content !== "attachments") parts.push({ filename: safe(`${subject}.eml`), title: subject, content: raw });
+  if (content !== "mail")
+    email.attachments
+      .filter(isDocument)
+      .slice(0, MAX_PARTS)
+      .forEach((a, i) => {
+        const bytes = typeof a.content === "string" ? Buffer.from(a.content) : new Uint8Array(a.content as ArrayBuffer);
+        const ext = a.mimeType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
+        parts.push({ filename: safe(a.filename?.trim() || `${subject} ${i + 1}.${ext}`), content: bytes });
+      });
+  return parts;
+}
+
+class PaperlessError extends Error {
+  constructor(
+    message: string,
+    /** Paperless refuses this file for good (type not supported, too large...). */
+    readonly refused: boolean,
+  ) {
+    super(message);
+  }
+}
+
+async function upload(deps: Deps, route: PaperlessRoute, part: Part): Promise<void> {
+  const form = new FormData();
+  form.set("document", new Blob([part.content as Uint8Array<ArrayBuffer>]), part.filename);
+  if (part.title) form.set("title", part.title);
+  for (const t of route.tags) form.append("tags", String(t));
+  const res = await deps.fetch(`${deps.config.PAPERLESS_URL!.replace(/\/$/, "")}/api/documents/post_document/`, {
+    method: "POST",
+    headers: { authorization: `Token ${route.token}`, accept: "application/json" },
+    body: form,
+    redirect: "manual",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (res.ok) return void (await res.body?.cancel().catch(() => {}));
+  const detail = (await res.text().catch(() => "")).slice(0, 200);
+  throw new PaperlessError(`HTTP ${res.status} ${detail}`.trim(), [400, 413, 415].includes(res.status));
+}
+
+/** Sends the parts still missing of one mail. Returns whether nothing is left to do for it. */
+export async function deliverToPaperless(deps: Deps, messageId: string): Promise<boolean> {
+  const log = deps.logger.child({ component: "paperless" });
+  const now = deps.now();
+  const row = deps.db.transaction((tx) => {
+    const r = tx.select().from(paperlessOutbox).where(eq(paperlessOutbox.messageId, messageId)).get();
+    if (!r || r.nextAttemptAt > now) return null;
+    tx.update(paperlessOutbox)
+      .set({ nextAttemptAt: now + LEASE_MS })
+      .where(eq(paperlessOutbox.messageId, messageId))
+      .run();
+    return r;
+  });
+  if (!row) return false;
+  const msg = deps.db.select().from(messages).where(eq(messages.id, messageId)).get()!;
+  /** Forgets the original mail and shows the outcome in the app. */
+  const finish = (state: Message["paperless"], error: string | null) => {
+    deps.db.transaction((tx) => {
+      tx.delete(paperlessOutbox).where(eq(paperlessOutbox.messageId, messageId)).run();
+      tx.update(messages).set({ paperless: state, paperlessError: error }).where(eq(messages.id, messageId)).run();
+    });
+    deps.bus.publish(msg.userId, { type: "address.updated", address_id: msg.addressId });
+  };
+  const route = pickRoute(deps.config, msg.envelopeTo);
+  if (!route) {
+    finish("failed", "This address is no longer in PAPERLESS_ROUTES");
+    return true;
+  }
+  let done = row.done;
+  let refused = msg.paperlessError;
+  try {
+    const parts = mailParts(row.raw, await PostalMime.parse(row.raw), route.content);
+    for (const part of parts.slice(done)) {
+      try {
+        await upload(deps, route, part);
+      } catch (e) {
+        if (!(e instanceof PaperlessError && e.refused)) throw e;
+        log.warn("document refused by Paperless", { message_id: messageId, err: e.message });
+        const error = `${part.filename}: ${e.message}`;
+        refused = refused ? `${refused}\n${error}` : error;
+        deps.db.update(messages).set({ paperlessError: refused }).where(eq(messages.id, messageId)).run();
+        emitForwardFailed(deps, messageId, "Paperless", error);
+      }
+      deps.db.update(paperlessOutbox).set({ done: ++done }).where(eq(paperlessOutbox.messageId, messageId)).run();
+    }
+    finish(refused ? "refused" : "sent", refused);
+    log.info("mail filed in Paperless", { message_id: messageId, parts: parts.length });
+    return true;
+  } catch (e) {
+    const error = (e as Error).message.slice(0, 300);
+    const attempts = row.attempts + 1;
+    if (now - row.createdAt >= GIVE_UP_MS) {
+      finish("failed", error);
+      log.error("mail not filed in Paperless, giving up", { message_id: messageId, attempts, err: error });
+      emitForwardFailed(deps, messageId, "Paperless", error);
+      return true;
+    }
+    deps.db
+      .update(paperlessOutbox)
+      .set({ attempts, lastError: error, nextAttemptAt: now + backoffMs(attempts) })
+      .where(eq(paperlessOutbox.messageId, messageId))
+      .run();
+    log.warn("Paperless delivery failed, will retry", { message_id: messageId, attempts, err: error });
+    return false;
+  }
+}
+
+/** Background job: retries the mails still waiting. Returns the number attempted. */
+export async function processPaperlessOutbox(deps: Deps, limit = 20): Promise<number> {
+  const due = deps.db
+    .select({ id: paperlessOutbox.messageId })
+    .from(paperlessOutbox)
+    .where(lte(paperlessOutbox.nextAttemptAt, deps.now()))
+    .orderBy(asc(paperlessOutbox.nextAttemptAt))
+    .limit(limit)
+    .all();
+  for (const { id } of due) await deliverToPaperless(deps, id);
+  return due.length;
+}

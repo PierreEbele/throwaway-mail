@@ -1,5 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
+import { routesSchema, type PaperlessRoute } from "./services/paperless-routes.js";
 
 const bool = z
   .string()
@@ -33,6 +34,10 @@ const EnvSchema = z.object({
   ATTACHMENTS_MAX_MB: z.coerce.number().positive().default(10),
   /** Kept for the whole server, in MB; the oldest are removed first. */
   ATTACHMENTS_TOTAL_MB: z.coerce.number().positive().default(500),
+  /** Base URL of a Paperless-ngx server that receives the mail of the addresses listed in PAPERLESS_ROUTES. */
+  PAPERLESS_URL: z.string().url().optional(),
+  /** JSON array of { address, token, tags?, content? } (docs/configuration.md#paperless-ngx). */
+  PAPERLESS_ROUTES: z.string().default(""),
   /** Enables GET /metrics (Prometheus) for clients sending Authorization: Bearer <METRICS_TOKEN>. */
   METRICS_TOKEN: z.string().min(16).optional(),
   COOKIE_SECURE: z.string().optional(),
@@ -141,6 +146,20 @@ const EnvSchema = z.object({
 
 export type Config = ReturnType<typeof loadConfig>;
 
+/** Parses PAPERLESS_ROUTES. Error messages never quote the value: it holds API tokens. */
+function paperlessRoutes(json: string): PaperlessRoute[] {
+  if (!json.trim()) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    throw new Error("PAPERLESS_ROUTES is not valid JSON");
+  }
+  const r = routesSchema.safeParse(value);
+  if (!r.success) throw new Error(`Invalid PAPERLESS_ROUTES: ${r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  return r.data;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   // Docker Compose passes unset optional variables as "": treat them as unset.
   const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ""));
@@ -182,6 +201,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   }
   if (parsed.OUTBOUND_TRANSPORT === "cloudflare" && !parsed.CF_MOCK && !(parsed.CF_API_TOKEN && parsed.CF_ACCOUNT_ID))
     throw new Error("OUTBOUND_TRANSPORT=cloudflare needs CF_API_TOKEN and CF_ACCOUNT_ID (or CF_MOCK=1)");
+  const routes = paperlessRoutes(parsed.PAPERLESS_ROUTES);
+  if (routes.length && !parsed.PAPERLESS_URL) throw new Error("PAPERLESS_ROUTES needs PAPERLESS_URL");
   const cookieSecure =
     parsed.COOKIE_SECURE !== undefined
       ? parsed.COOKIE_SECURE === "1" || parsed.COOKIE_SECURE === "true"
@@ -197,6 +218,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     databasePath: parsed.DATABASE_PATH ?? path.join(parsed.DATA_DIR, "throwaway.db"),
     backupDir: parsed.BACKUP_DIR ?? path.join(parsed.DATA_DIR, "backups"),
     offsiteBackup,
+    paperlessRoutes: routes,
     oidcAllowedGroups: parsed.OIDC_ALLOWED_GROUPS.split(",")
       .map((g) => g.trim())
       .filter(Boolean),

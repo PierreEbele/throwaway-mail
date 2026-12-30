@@ -142,6 +142,9 @@ export function messageSummaryOut(m: Message, items: ExtractedItem[]) {
     code: ex.code?.value ?? null,
     has_links: ex.links.length > 0,
     quarantined_at: m.quarantinedAt,
+    /** Paperless-ngx: "pending", "sent", "refused" (some file) or "failed"; null when the mail is not sent there. */
+    paperless: m.paperless,
+    paperless_error: m.paperlessError,
     matched_rules: m.matchedRulesJson ? (JSON.parse(m.matchedRulesJson) as Array<{ id: string; name: string }>) : [],
   };
 }

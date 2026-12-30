@@ -36,6 +36,8 @@ export interface Address {
   last_message_at: number | null;
   unread_count: number;
   message_count: number;
+  /** Its mail is sent to Paperless-ngx. */
+  paperless?: boolean;
   category_id: string | null;
   pinned: boolean;
   blocked_senders: string[];
@@ -130,6 +132,9 @@ export interface MessageSummary {
   preview: string;
   code: string | null;
   has_links: boolean;
+  /** Paperless-ngx: null when the mail is not sent there; "refused": some file was. */
+  paperless: "pending" | "sent" | "refused" | "failed" | null;
+  paperless_error: string | null;
   attachments: Array<{ filename: string | null; mime_type: string; size: number; inline: boolean; id?: string | null }>;
   trackers_removed: number;
   auth_warning: "auth_failed" | "lookalike" | null;

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, patch } from "../../api";
 import type { MessageFull } from "../../types";
 import { Badge, CopyButton, ErrorText, Spinner, confirmAction, useToast } from "../../components/ui";
+import { PaperlessState } from "../../components/PaperlessState";
 import { MailText } from "../../components/MailLinks";
 import { PaperclipIcon, ShieldIcon } from "../../components/icons";
 import { invalidate, invalidateMessage } from "../../queries";
@@ -132,6 +133,7 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
           </time>
         </div>
         <p className="flex flex-wrap gap-2 text-xs">
+          <PaperlessState m={m} />
           {allPass ? (
             <Badge value="verified">
               <span title={tm.verifiedTitle}>✓ {tm.verified}</span>
@@ -145,6 +147,7 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
           )}
         </p>
       </header>
+      {m.paperless_error && <p className="text-sm whitespace-pre-line text-red-700 dark:text-red-300">{m.paperless_error}</p>}
       {m.quarantined_at && (
         <div
           role="status"

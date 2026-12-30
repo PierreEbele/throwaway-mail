@@ -22,6 +22,7 @@ import { addressOut } from "./serialize.js";
 import { checkCategory, matchCategory } from "./categories.js";
 import { domainOf, repliesUnavailableReason } from "./replies.js";
 import { noMailWarning, pickDomain } from "./sites.js";
+import { pickRoute } from "./paperless.js";
 import { catchAllKeptByOther } from "./ingest/recipients.js";
 
 export function messageCounts(deps: Deps, ids: string[]) {
@@ -68,6 +69,8 @@ export function addressWithCounts(deps: Deps, a: Address, domain: string) {
   return {
     ...addressOut(a, domain, counts),
     extra_destination_ids: extra,
+    /** Its mail is sent to Paperless-ngx (PAPERLESS_ROUTES). */
+    paperless: !!pickRoute(deps.config, `${a.localPart}@${domain}`),
     /** Why reverse-alias replies cannot be used on this address's domain (null: they can). */
     replies_unavailable: repliesUnavailableReason(deps, domainOf(deps, a)),
     /** Nothing received yet, some minutes after creation: the site may not have sent its code, or rejected the domain. */

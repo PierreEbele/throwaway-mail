@@ -32,6 +32,15 @@ export function useCategories(enabled = true) {
   });
 }
 
+/** Addresses whose mail is sent to Paperless-ngx: they are listed in a folder of their own. */
+export function usePaperless(enabled = true) {
+  return useQuery({
+    queryKey: ["addresses", "paperless=true"],
+    enabled,
+    queryFn: () => get<{ addresses: Address[] }>("/v1/addresses?paperless=true").then((r) => r.addresses),
+  });
+}
+
 export const STALE_DAYS = 30;
 export function useStale(enabled = true) {
   return useQuery({
@@ -81,7 +90,7 @@ export const QUICK_FILTERS: Array<{ key: string; value: string; readonly label: 
   },
 ];
 
-/** Folder from `?folder=`: inbox | pinned | archived | none | smart:<id> | <category id>. */
+/** Folder from `?folder=`: inbox | pinned | paperless | archived | none | smart:<id> | <category id>. */
 export function useFolder() {
   const [sp] = useSearchParams();
   return sp.get("folder") ?? "inbox";

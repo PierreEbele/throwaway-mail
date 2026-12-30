@@ -3,6 +3,7 @@ import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/reac
 import { post } from "../../api";
 import type { Address, MessageSummary } from "../../types";
 import { EmptyState, Spinner, confirmAction, useToast } from "../../components/ui";
+import { PaperlessState } from "../../components/PaperlessState";
 import { PaperclipIcon } from "../../components/icons";
 import { invalidate } from "../../queries";
 import { timeAgo } from "../../util";
@@ -121,6 +122,7 @@ export function MessagesPane({
                       {m.code}
                     </code>
                   )}
+                  <PaperlessState m={m} />
                   {m.forwarded && <span>{t.forwarded}</span>}
                   {m.quarantined_at && (
                     <span

@@ -30,6 +30,7 @@ export function AddressHeader({
   const rejected = useSiteRejected(a);
   const t = useT().addressHeader;
   const tc = useT().common;
+  const tm = useT().mailbox;
   const remove = useMutation({
     mutationFn: () => del(`/v1/addresses/${a.id}`),
     onSuccess: () => {
@@ -47,6 +48,14 @@ export function AddressHeader({
         <div className="min-w-0">
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
             {a.site_name} {a.status !== "active" && <Badge value={a.status} />}
+            {a.paperless && (
+              <span
+                className="rounded bg-teal-100 px-1 text-sm font-medium text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                title={tm.paperlessTitle}
+              >
+                Paperless
+              </span>
+            )}
           </h1>
           {a.site_url && (
             <a

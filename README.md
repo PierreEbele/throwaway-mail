@@ -54,6 +54,7 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
   signed webhooks with retries and a delivery log (n8n, Zapier, Home Assistant). Per channel: events, addresses or categories,
   codes only, priority and sound per event, custom texts with variables, grouping of close mails; per address or category:
   muted or chosen channels; a rule action to notify a channel; quiet hours; share visitors can get Web Push too
+- [Paperless-ngx](docs/configuration.md#paperless-ngx): mail sent to an address you choose is filed there, with its attachments
 - Send new mail from any alias: compose dialog, API, or any mail client through the optional SMTP submission server
 - Firefox and Chrome extension ([Aliasfill](https://github.com/PierreEbele/Aliasfill)): fills sign-up forms with a fresh address and pastes the code
 - Bitwarden / Vaultwarden username generator (SimpleLogin and addy.io compatible API)
