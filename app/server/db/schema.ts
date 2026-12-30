@@ -397,12 +397,17 @@ export const messages = sqliteTable(
     /** Paperless-ngx: waiting, every file accepted, some file refused, or given up (null: not sent there). */
     paperless: text("paperless", { enum: ["pending", "sent", "refused", "failed"] }),
     paperlessError: text("paperless_error"),
+    /** Put off until then: out of the inbox, comes back unread (services/snooze.ts). */
+    snoozedUntil: integer("snoozed_until"),
+    /** When it last came back: retention counts from there. */
+    remindedAt: integer("reminded_at"),
   },
   (t) => [
     uniqueIndex("messages_address_msgid_uq").on(t.addressId, t.messageIdHeader),
     index("messages_address_received_idx").on(t.addressId, t.receivedAt),
     index("messages_user_idx").on(t.userId),
     index("messages_received_idx").on(t.receivedAt),
+    index("messages_snoozed_idx").on(t.snoozedUntil),
   ],
 );
 

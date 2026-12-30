@@ -16,12 +16,22 @@ export class Messages {
     return (await this.http.get<{ messages: SearchResult[] }>("/v1/search", { q, limit: p.limit }, opts)).messages;
   }
 
-  async update(id: string, p: { read?: boolean; archived?: boolean }, opts?: RequestOptions): Promise<void> {
+  async update(id: string, p: { read?: boolean; archived?: boolean; snooze_until?: number | null }, opts?: RequestOptions): Promise<void> {
     await this.http.patch(`/v1/messages/${seg(id)}`, compact(p), opts);
   }
 
   markRead(id: string, opts?: RequestOptions) {
     return this.update(id, { read: true }, opts);
+  }
+
+  /** Takes the mail out of the inbox until `at`; it then comes back unread, with a notification. `null`: now. */
+  snooze(id: string, at: Date | number | null, opts?: RequestOptions) {
+    return this.update(id, { snooze_until: at === null ? null : Number(at) }, opts);
+  }
+
+  /** Mail put off for later, soonest first. */
+  async snoozed(opts?: RequestOptions): Promise<SearchResult[]> {
+    return (await this.http.get<{ messages: SearchResult[] }>("/v1/snoozed", undefined, opts)).messages;
   }
 
   /** Content of an attachment, when the server keeps them (`message.attachments[i].id` is not null). */

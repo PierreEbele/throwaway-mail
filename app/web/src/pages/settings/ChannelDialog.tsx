@@ -30,12 +30,20 @@ const SOUNDS = [
   "none",
 ];
 const GROUPS = [0, 30, 60, 120, 300, 600];
-const DEFAULT_EVENTS = ["code.received", "leak.detected", "address.expiring", "address.burned", "address.rotated"];
+/** Events ticked for a new channel. */
+export const DEFAULT_EVENTS = [
+  "code.received",
+  "leak.detected",
+  "message.reminder",
+  "address.expiring",
+  "address.burned",
+  "address.rotated",
+];
 
 /** Same defaults as the server (services/notify-format.ts). */
 export function defaultLevel(type: string): NotifyLevel {
   if (type === "system.alert") return "urgent";
-  if (type === "code.received" || type === "leak.detected") return "high";
+  if (type === "code.received" || type === "leak.detected" || type === "message.reminder") return "high";
   if (type === "message.received" || type === "address.expiring" || type === "forward.failed") return "default";
   return "low";
 }

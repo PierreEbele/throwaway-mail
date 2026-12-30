@@ -20,6 +20,7 @@ import { addressCards } from "./messages/addressCards";
 import { messages } from "./messages/messages";
 import { shares } from "./messages/shares";
 import { channels } from "./messages/channels";
+import { later } from "./messages/later";
 import { paperless } from "./messages/paperless";
 
 /** All catalog areas, one entry per file in ./messages. */
@@ -46,6 +47,7 @@ const areas = {
   messages,
   shares,
   channels,
+  later,
   paperless,
 };
 

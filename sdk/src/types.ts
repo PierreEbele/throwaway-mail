@@ -75,6 +75,8 @@ export interface MessageSummary {
   received_at: number;
   read_at: number | null;
   archived_at: number | null;
+  /** Put off until then: not in the inbox. */
+  snoozed_until: number | null;
   forwarded: boolean;
   attachments: Attachment[];
   preview: string;
@@ -196,6 +198,7 @@ export type NotifyEvent =
   | "address.deleted"
   | "address.expired"
   | "message.blocked"
+  | "message.reminder"
   | "forward.failed";
 
 export interface NotifyTarget {

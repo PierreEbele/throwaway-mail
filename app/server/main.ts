@@ -14,6 +14,7 @@ import { scheduledBackup } from "./services/backup/index.js";
 import { probeTick } from "./services/probe.js";
 import { startSubmission } from "./services/submission.js";
 import { processPaperlessOutbox } from "./services/paperless.js";
+import { wakeSnoozed } from "./services/snooze.js";
 import { processWebhookOutbox } from "./services/webhooks.js";
 import { resetDemo } from "./services/demo.js";
 
@@ -114,6 +115,11 @@ const probeTimer = setInterval(() => {
 }, 60_000);
 probeTimer.unref();
 const summaryTimer = setInterval(() => {
+  try {
+    wakeSnoozed(deps);
+  } catch (e) {
+    logger.error("bringing back put-off mail failed", { err: e as Error });
+  }
   sendQuietSummaries(deps).catch((e) => logger.error("quiet hours summary failed", { err: e as Error }));
 }, 60_000);
 summaryTimer.unref();

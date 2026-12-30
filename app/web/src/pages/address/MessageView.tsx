@@ -10,6 +10,7 @@ import { PaperclipIcon, ShieldIcon } from "../../components/icons";
 import { invalidate, invalidateMessage } from "../../queries";
 import { formatBytes, formatNumber, fullDate } from "../../util";
 import { useT } from "../../i18n";
+import { SnoozeMenu, useSnooze } from "./SnoozeMenu";
 import { UnsubscribeButton } from "./UnsubscribeButton";
 
 export const IFRAME_CSP = "default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:";
@@ -50,6 +51,8 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
   const toast = useToast();
   const tm = useT().messages.view;
   const tc = useT().common;
+  const tl = useT().later;
+  const snooze = useSnooze();
   const formatSize = (n: number) => (n < 1024 ? tm.bytes(formatNumber(n)) : formatBytes(n));
   const refresh = (addressId: string) => invalidateMessage(qc, id, addressId);
   const archive = useMutation({
@@ -104,6 +107,7 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h3 className={`font-semibold tracking-tight break-words ${fill ? "text-2xl" : "text-lg"}`}>{m.subject ?? tc.noSubject}</h3>
           <div className="flex gap-1">
+            {!m.quarantined_at && <SnoozeMenu m={m} onDone={onGone} />}
             <button className="btn-secondary" onClick={() => archive.mutate(!m.archived_at)} title={tm.shortcutE}>
               {m.archived_at ? tm.moveToInbox : tm.archive}
             </button>
@@ -148,6 +152,14 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
         </p>
       </header>
       {m.paperless_error && <p className="text-sm whitespace-pre-line text-red-700 dark:text-red-300">{m.paperless_error}</p>}
+      {m.snoozed_until && (
+        <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">
+          {tl.backOn(fullDate(m.snoozed_until))}{" "}
+          <button className="underline" onClick={() => snooze.mutate({ m, until: null })}>
+            {tl.now}
+          </button>
+        </p>
+      )}
       {m.quarantined_at && (
         <div
           role="status"

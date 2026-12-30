@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, patch, post } from "../../api";
 import type { NotifyTarget, WebhookDelivery } from "../../types";
-import { ChannelDialog } from "./ChannelDialog";
+import { ChannelDialog, DEFAULT_EVENTS } from "./ChannelDialog";
 import { Badge, CopyButton, ErrorText, confirmAction, useToast } from "../../components/ui";
 import { invalidate } from "../../queries";
 import { timeAgo } from "../../util";
@@ -67,7 +67,7 @@ export function PushTargetsCard() {
   const [editing, setEditing] = useState<NotifyTarget | null | undefined>(undefined);
   const refresh = () => invalidate(qc, ["notify-targets"]);
   const enablePush = useMutation({
-    mutationFn: () => subscribeThisDevice(["code.received", "leak.detected", "address.expiring", "address.burned", "address.rotated"]),
+    mutationFn: () => subscribeThisDevice(DEFAULT_EVENTS),
     onSuccess: () => {
       refresh();
       toast(tr.enabled, "success");

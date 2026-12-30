@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Deps } from "../context.js";
 import { addresses, categories, messageRaw, messages, sessions, shareVisits } from "../db/schema.js";
 import { expireAttachments } from "./attachments.js";
@@ -7,10 +7,13 @@ import { VISIT_KEEP_MS } from "./share-access.js";
 /** Delete messages older than RETENTION_DAYS (or their category's own limit) and expired sessions. Returns number of messages deleted. */
 export function runRetention(deps: Deps): number {
   const now = deps.now();
+  // Mail put off for later stays until it comes back, then counts as received that day.
+  const older = (cutoff: number) =>
+    and(isNull(messages.snoozedUntil), lt(sql`coalesce(${messages.remindedAt}, ${messages.receivedAt})`, cutoff));
   let deleted = 0;
   if (deps.config.RETENTION_DAYS > 0) {
     const cutoff = now - deps.config.RETENTION_DAYS * 86400_000;
-    deleted = deps.db.delete(messages).where(lt(messages.receivedAt, cutoff)).run().changes;
+    deleted = deps.db.delete(messages).where(older(cutoff)).run().changes;
   }
   for (const cat of deps.db.select().from(categories).where(isNotNull(categories.retentionDays)).all()) {
     const ids = deps.db
@@ -23,7 +26,7 @@ export function runRetention(deps: Deps): number {
     const cutoff = now - cat.retentionDays! * 86400_000;
     deleted += deps.db
       .delete(messages)
-      .where(and(inArray(messages.addressId, ids), lt(messages.receivedAt, cutoff)))
+      .where(and(inArray(messages.addressId, ids), older(cutoff)))
       .run().changes;
   }
   deps.db.delete(sessions).where(lt(sessions.expiresAt, now)).run();

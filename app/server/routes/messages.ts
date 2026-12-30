@@ -1,11 +1,12 @@
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { Ctx, ApiRouter } from "../lib/http.js";
 import { parseTimestamp } from "../lib/http.js";
-import { messageAttachments, messages } from "../db/schema.js";
+import { addresses, domains, messageAttachments, messages, type Message } from "../db/schema.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { attachmentDisposition, keptAttachments } from "../services/attachments.js";
 import { itemsOut, messageOut, messageSummaryOut } from "../services/serialize.js";
+import { MAX_SNOOZE_MS } from "../services/snooze.js";
 import { searchMail } from "../services/search.js";
 import { itemsFor, ownedAddress } from "../services/addresses.js";
 
@@ -18,7 +19,8 @@ export function registerMessages(r: ApiRouter) {
       summary: "List messages received by an address (newest first)",
       tags: ["messages"],
       auth: "user",
-      description: "archived=false (default) lists the inbox, archived=true the archive, archived=all both.",
+      description:
+        "archived=false (default) lists the inbox, without mail put off for later; archived=true the archive; archived=all everything.",
       query: z.object({
         limit: z.coerce.number().int().min(1).max(200).default(50),
         before: z.coerce.number().int().optional(),
@@ -30,7 +32,7 @@ export function registerMessages(r: ApiRouter) {
       const user = c.get("user")!;
       const { a } = ownedAddress(d, user, c.req.param("id")!);
       const conds: SQL[] = [eq(messages.addressId, a.id), eq(messages.userId, user.id)];
-      if (query.archived === "false") conds.push(isNull(messages.archivedAt));
+      if (query.archived === "false") conds.push(isNull(messages.archivedAt), isNull(messages.snoozedUntil));
       if (query.archived === "true") conds.push(isNotNull(messages.archivedAt));
       if (query.before) conds.push(lt(messages.receivedAt, query.before));
       const rows = d.db
@@ -74,6 +76,22 @@ export function registerMessages(r: ApiRouter) {
       });
     },
   );
+
+  r.add({ method: "get", path: "/v1/snoozed", summary: "Mail put off for later, soonest first", tags: ["messages"], auth: "user" }, (c) => {
+    const d = c.get("deps");
+    const rows = d.db
+      .select({ m: messages, local: addresses.localPart, site: addresses.siteName, domain: domains.name })
+      .from(messages)
+      .innerJoin(addresses, eq(addresses.id, messages.addressId))
+      .innerJoin(domains, eq(domains.id, addresses.domainId))
+      .where(and(eq(messages.userId, c.get("user")!.id), isNotNull(messages.snoozedUntil)))
+      .orderBy(asc(messages.snoozedUntil))
+      .limit(500)
+      .all();
+    return c.json({
+      messages: rows.map((x) => ({ ...messageSummaryOut(x.m, []), address: `${x.local}@${x.domain}`, site_name: x.site })),
+    });
+  });
 
   const ownedMessage = (c: Ctx) => {
     const d = c.get("deps");
@@ -130,20 +148,33 @@ export function registerMessages(r: ApiRouter) {
     {
       method: "patch",
       path: "/v1/messages/:id",
-      summary: "Mark a message read/unread, archive or unarchive it",
+      summary: "Mark a message read/unread, archive or unarchive it, or put it off until later",
+      description:
+        "snooze_until (epoch ms, at most a year ahead) takes the mail out of the inbox until then: it comes back unread with a `message.reminder` notification. null brings it back now.",
       tags: ["messages"],
       auth: "user",
-      body: z.object({ read: z.boolean().optional(), archived: z.boolean().optional() }),
+      body: z.object({
+        read: z.boolean().optional(),
+        archived: z.boolean().optional(),
+        snooze_until: z.number().int().nullable().optional(),
+      }),
     },
     (c, { body }) => {
       const d = c.get("deps");
       const m = ownedMessage(c);
-      const set: { readAt?: number | null; archivedAt?: number | null } = {};
+      const set: Partial<Pick<Message, "readAt" | "archivedAt" | "snoozedUntil">> = {};
+      const until = body.snooze_until;
+      if (until && body.archived) throw badRequest("Archive the message or put it off, not both");
+      if (until && (until <= d.now() || until > d.now() + MAX_SNOOZE_MS)) throw badRequest("snooze_until must be within the next year");
+      if (until && m.quarantinedAt) throw badRequest("Release the message from quarantine first");
       if (body.read !== undefined) set.readAt = body.read ? (m.readAt ?? d.now()) : null;
       if (body.archived !== undefined) {
         set.archivedAt = body.archived ? (m.archivedAt ?? d.now()) : null;
-        if (body.archived) set.readAt = m.readAt ?? d.now();
+        if (body.archived) Object.assign(set, { readAt: m.readAt ?? d.now(), snoozedUntil: null });
       }
+      if (until !== undefined) set.snoozedUntil = until;
+      // Out of the way until then: neither archived nor unread.
+      if (until) Object.assign(set, { archivedAt: null, readAt: m.readAt ?? d.now() });
       if (Object.keys(set).length) d.db.update(messages).set(set).where(eq(messages.id, m.id)).run();
       d.bus.publish(m.userId, { type: "address.updated", address_id: m.addressId });
       return c.json({ ok: true });
@@ -180,9 +211,9 @@ export function registerMessages(r: ApiRouter) {
       const { a } = ownedAddress(d, user, c.req.param("id")!);
       const conds: SQL[] = [eq(messages.addressId, a.id), eq(messages.userId, user.id)];
       if (body.ids) conds.push(inArray(messages.id, body.ids.length ? body.ids : ["-"]));
-      if (body.scope === "inbox") conds.push(isNull(messages.archivedAt));
+      if (body.scope === "inbox") conds.push(isNull(messages.archivedAt), isNull(messages.snoozedUntil));
       if (body.scope === "archived") conds.push(isNotNull(messages.archivedAt));
-      if (body.scope === "read") conds.push(isNull(messages.archivedAt), isNotNull(messages.readAt));
+      if (body.scope === "read") conds.push(isNull(messages.archivedAt), isNotNull(messages.readAt), isNull(messages.snoozedUntil));
       const where = and(...conds);
       const now = d.now();
       const res =
@@ -197,7 +228,7 @@ export function registerMessages(r: ApiRouter) {
             : body.action === "archive"
               ? d.db
                   .update(messages)
-                  .set({ archivedAt: now, readAt: sql`coalesce(${messages.readAt}, ${now})` })
+                  .set({ archivedAt: now, snoozedUntil: null, readAt: sql`coalesce(${messages.readAt}, ${now})` })
                   .where(and(where, isNull(messages.archivedAt)))
                   .run()
               : d.db.update(messages).set({ archivedAt: null }).where(where).run();

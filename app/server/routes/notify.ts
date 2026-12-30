@@ -162,7 +162,8 @@ export function registerNotify(r: ApiRouter) {
       method: "put",
       path: "/v1/settings/notifications",
       summary: "Set quiet hours",
-      description: "During quiet hours only verification codes, leaks and system alerts are sent (webhooks are not affected).",
+      description:
+        "During quiet hours only codes, leaks, reminders of put-off mail and system alerts are sent (webhooks are not affected).",
       tags: ["notifications"],
       auth: "user",
       body: z.object({ quiet_hours: Quiet }),

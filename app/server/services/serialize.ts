@@ -130,6 +130,8 @@ export function messageSummaryOut(m: Message, items: ExtractedItem[]) {
     received_at: m.receivedAt,
     read_at: m.readAt,
     archived_at: m.archivedAt,
+    /** Put off until then: not in the inbox. */
+    snoozed_until: m.snoozedUntil,
     forwarded: m.forwarded,
     attachments: m.attachmentsJson
       ? (JSON.parse(m.attachmentsJson) as Array<{ filename: string | null; mime_type: string; size: number; inline: boolean }>)

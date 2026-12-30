@@ -7,7 +7,7 @@ export type Level = (typeof LEVELS)[number];
 /** Built-in loudness of each event (a channel can override any of them). */
 export function defaultLevel(type: string): Level {
   if (type === "system.alert") return "urgent";
-  if (type === "code.received" || type === "leak.detected") return "high";
+  if (type === "code.received" || type === "leak.detected" || type === "message.reminder") return "high";
   if (type === "message.received" || type === "address.expiring" || type === "forward.failed") return "default";
   return "low";
 }

@@ -18,6 +18,7 @@ export const NOTIFY_EVENTS = [
   "message.received",
   "code.received",
   "leak.detected",
+  "message.reminder",
   "address.expiring",
   "address.burned",
   "system.alert",
@@ -143,8 +144,9 @@ export interface QuietHours {
   summary?: boolean;
 }
 
-/** Events that get through quiet hours: a code is awaited now, leaks and instance problems are urgent. */
-export const QUIET_EXEMPT = new Set(["code.received", "leak.detected", "system.alert"]);
+/** Events that get through quiet hours: a code is awaited now, leaks and instance problems are urgent, a
+ * reminder comes at the time the user chose. */
+export const QUIET_EXEMPT = new Set(["code.received", "leak.detected", "message.reminder", "system.alert"]);
 
 export function inQuietHours(q: QuietHours | null, now: number): boolean {
   if (!q?.enabled) return false;

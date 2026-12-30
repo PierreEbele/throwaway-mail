@@ -69,6 +69,9 @@ archive, delete.
   confirmation links.
 - Opening a message gives it the whole reading pane; `j` / `k` go to the next / previous message and `Esc` goes back.
 - HTML mail is shown in a sandboxed frame; remote images are never loaded.
+- **Later** takes a mail out of the inbox until this evening, tomorrow, the weekend, next week or a time you choose. It then
+  comes back unread, with a notification (_Mail you put off coming back_, also during quiet hours). Waiting mail is listed
+  under **Later** in the sidebar, and is never deleted by the retention period before it comes back.
 - **Trackers**: tracking pixels are removed and tracking parameters (`utm_*`, `fbclid`, `mc_eid`…) stripped from links
   before the mail is stored. The number removed is shown above the mail.
 - **Phishing warning**: a red banner appears when the sender's domain imitates the site's (`paypa1.com`,

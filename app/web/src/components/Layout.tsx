@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { del, patch, post } from "../api";
 import { useToast } from "./ui";
 import { useAuth } from "../auth";
-import { useShares } from "../queries";
+import { useShares, useSnoozed } from "../queries";
 import { useReviewCount } from "../pages/Review";
 import {
   ADDRESS_DRAG_TYPE,
@@ -67,6 +67,7 @@ function Icon({ d }: { d: string }) {
 const ICONS = {
   inbox: "M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z",
   paperless: "M7 3h8l4 4v14H7zM14 3v5h5M10 12h6M10 16h6",
+  later: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
   archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
   none: "M4 7h16M4 12h16M4 17h10",
   sort: "M4 6h16M7 12h10M10 18h4",
@@ -203,6 +204,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const categories = useCategories(!!user);
   const searches = useSavedSearches(!!user);
   const paperless = usePaperless(!!user).data ?? [];
+  const snoozed = useSnoozed(!!user).data?.length ?? 0;
   const loc = useLocation();
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -255,6 +257,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             count={paperless.length}
             unread={paperless.reduce((n, a) => n + a.unread_count, 0)}
           />
+        )}
+        {snoozed > 0 && (
+          <NavLink to="/later" className={navCls}>
+            <Icon d={ICONS.later} />
+            <span className="flex-1">{t.later}</span>
+            <span className="text-xs text-zinc-500 tabular-nums">{snoozed}</span>
+          </NavLink>
         )}
         {(review.data?.count ?? 0) > 0 && (
           <NavLink to="/review" className={navCls}>

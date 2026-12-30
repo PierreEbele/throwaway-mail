@@ -128,6 +128,8 @@ export interface MessageSummary {
   received_at: number;
   read_at: number | null;
   archived_at: number | null;
+  /** Put off until then: not in the inbox. */
+  snoozed_until: number | null;
   forwarded: boolean;
   preview: string;
   code: string | null;
@@ -482,3 +484,5 @@ export interface PaperlessSettings {
     locked: boolean;
   }>;
 }
+
+export type SnoozedMessage = MessageSummary & { address: string; site_name: string };

@@ -1,10 +1,19 @@
 import { useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { get } from "./api";
-import type { Share } from "./types";
+import type { Share, SnoozedMessage } from "./types";
 
 /** Shares of the signed-in user and whether sharing is turned on for the server (cached for the menus). */
 export function useShares() {
   return useQuery({ queryKey: ["shares"], queryFn: () => get<{ enabled: boolean; shares: Share[] }>("/v1/shares"), staleTime: 60_000 });
+}
+
+/** Mail put off for later, all addresses together. */
+export function useSnoozed(enabled = true) {
+  return useQuery({
+    queryKey: ["snoozed"],
+    enabled,
+    queryFn: () => get<{ messages: SnoozedMessage[] }>("/v1/snoozed").then((r) => r.messages),
+  });
 }
 
 /** Invalidates each of the given query keys. */
@@ -14,7 +23,7 @@ export function invalidate(qc: QueryClient, ...keys: QueryKey[]) {
 
 /** An address changed (status, category, pin, deletion...): lists, the address, its mail, sidebar counts. */
 export function invalidateAddress(qc: QueryClient, id: string) {
-  invalidate(qc, ["addresses"], ["address", id], ["messages", id], ["categories"], ["stale"]);
+  invalidate(qc, ["addresses"], ["address", id], ["messages", id], ["categories"], ["stale"], ["snoozed"]);
 }
 
 /** Several addresses changed: every address-related query. */
@@ -24,7 +33,7 @@ export function invalidateMailbox(qc: QueryClient) {
 
 /** A message of `addressId` changed (archived, deleted). */
 export function invalidateMessage(qc: QueryClient, id: string, addressId: string) {
-  invalidate(qc, ["messages", addressId], ["message", id], ["address", addressId], ["addresses"], ["code", addressId]);
+  invalidate(qc, ["messages", addressId], ["message", id], ["address", addressId], ["addresses"], ["code", addressId], ["snoozed"]);
 }
 
 /** A new mail arrived on `addressId`. */
