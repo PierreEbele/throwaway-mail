@@ -26,6 +26,7 @@ import { boundedInput, runParser } from "../../parser/index.js";
 import { unsubscribeCandidates } from "../../parser/unsubscribe.js";
 import { pauseExpired } from "../reminders.js";
 import { addressFiling, deliverToPaperless, NOT_CONNECTED, ruleFiling } from "../paperless.js";
+import { recordParcels } from "../parcels.js";
 import { handleReply, REVERSE_LOCAL_RE } from "../replies.js";
 import { authResult } from "./auth.js";
 import { afterStore, emitBlocked, recordLeak, rejectLockedLeak } from "./effects.js";
@@ -232,6 +233,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
   // The address's own setting comes first: the mail is filed once.
   const ruled = mayFile && !byAddress ? effect.paperless : null;
   const paperless = byAddress || (!!ruled && !!ruleFiling(deps, address.userId, ruled));
+  const phishing = address.isUnassigned ? null : authWarning(address.siteUrl, email.from?.address ?? null, auth);
   const kept = attachmentRows(deps, id, email.attachments, now);
   deps.db.transaction((tx) => {
     tx.insert(messages)
@@ -254,7 +256,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
         headersJson: JSON.stringify(headers),
         ...auth,
         trackersRemoved: clean?.trackers ?? 0,
-        authWarning: address.isUnassigned ? null : authWarning(address.siteUrl, email.from?.address ?? null, auth),
+        authWarning: phishing,
         isBulk: list.bulk,
         unsubscribeUrl: list.url ?? unsub?.url ?? null,
         unsubscribeMailto: list.mailto,
@@ -356,6 +358,21 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     notifyTargets: effect.notify,
     quarantined: effect.quarantine,
   });
+  // What the mail is about (parcels...): never from mail that looks forged, is held, or belongs to nobody yet.
+  if (!phishing && !effect.quarantine && !preservedForward) {
+    try {
+      recordParcels(deps, {
+        address,
+        messageId: id,
+        subject: email.subject ?? null,
+        text: body.text ?? null,
+        html: body.html ?? null,
+        sender: senderAddr,
+      });
+    } catch (e) {
+      log.error("reading parcels failed", { message_id: id, err: e as Error });
+    }
+  }
   recordMatches(deps, effect);
   applyAddressEffects(deps, address, effect, senderAddr);
   if (paperless)

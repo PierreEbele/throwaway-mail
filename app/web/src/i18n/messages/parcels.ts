@@ -1,0 +1,56 @@
+import { area } from "../widen";
+
+/** Parcels found in the mail. */
+export const parcels = area(
+  {
+    title: "Parcels",
+    subtitle: "Tracking numbers found in your mail. The app never contacts the carrier: Track opens its site.",
+    empty: "No parcel yet",
+    emptyBody: "When a mail contains a tracking number, the parcel shows up here.",
+    track: "Track ↗",
+    delivered: "Delivered",
+    markDelivered: "Mark as delivered",
+    notDelivered: "Not delivered",
+    remove: (n: string) => `Forget parcel ${n}`,
+    lastMail: (when: string) => `last mail ${when}`,
+    carriers: {
+      laposte: "La Poste / Colissimo",
+      chronopost: "Chronopost",
+      mondialrelay: "Mondial Relay",
+      colisprive: "Colis Privé",
+      ups: "UPS",
+      dhl: "DHL",
+      dpd: "DPD",
+      gls: "GLS",
+      fedex: "FedEx",
+      usps: "USPS",
+      other: "Postal parcel",
+    } as Record<string, string>,
+  },
+  {
+    title: "Colis",
+    subtitle:
+      "Les numéros de suivi trouvés dans vos courriels. L’application ne contacte jamais le transporteur : « Suivre » ouvre son site.",
+    empty: "Aucun colis pour l’instant",
+    emptyBody: "Dès qu’un courriel contient un numéro de suivi, le colis apparaît ici.",
+    track: "Suivre ↗",
+    delivered: "Livré",
+    markDelivered: "Marquer comme livré",
+    notDelivered: "Pas encore livré",
+    remove: (n) => `Oublier le colis ${n}`,
+    lastMail: (when) => `dernier courriel ${when}`,
+    carriers: {
+      laposte: "La Poste / Colissimo",
+      chronopost: "Chronopost",
+      mondialrelay: "Mondial Relay",
+      colisprive: "Colis Privé",
+      ups: "UPS",
+      dhl: "DHL",
+      dpd: "DPD",
+      gls: "GLS",
+      fedex: "FedEx",
+      usps: "USPS",
+      other: "Colis postal",
+    },
+  },
+);

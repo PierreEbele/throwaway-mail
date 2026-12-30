@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { del, patch, post } from "../api";
 import { useToast } from "./ui";
 import { useAuth } from "../auth";
-import { useShares, useSnoozed } from "../queries";
+import { useParcels, useShares, useSnoozed } from "../queries";
 import { useReviewCount } from "../pages/Review";
 import {
   ADDRESS_DRAG_TYPE,
@@ -67,6 +67,7 @@ function Icon({ d }: { d: string }) {
 const ICONS = {
   inbox: "M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z",
   paperless: "M7 3h8l4 4v14H7zM14 3v5h5M10 12h6M10 16h6",
+  parcels: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
   later: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
   archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
   none: "M4 7h16M4 12h16M4 17h10",
@@ -204,6 +205,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const categories = useCategories(!!user);
   const searches = useSavedSearches(!!user);
   const paperless = usePaperless(!!user).data ?? [];
+  const parcels = useParcels(!!user).data ?? [];
   const snoozed = useSnoozed(!!user).data?.length ?? 0;
   const loc = useLocation();
   const qc = useQueryClient();
@@ -263,6 +265,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <Icon d={ICONS.later} />
             <span className="flex-1">{t.later}</span>
             <span className="text-xs text-zinc-500 tabular-nums">{snoozed}</span>
+          </NavLink>
+        )}
+        {parcels.length > 0 && (
+          <NavLink to="/parcels" className={navCls}>
+            <Icon d={ICONS.parcels} />
+            <span className="flex-1">{t.parcels}</span>
+            <span className="text-xs text-zinc-500 tabular-nums">{parcels.filter((p) => !p.delivered_at).length || ""}</span>
           </NavLink>
         )}
         {(review.data?.count ?? 0) > 0 && (

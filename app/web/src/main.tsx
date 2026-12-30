@@ -20,6 +20,7 @@ import { HealthPage } from "./pages/admin/HealthPage";
 import { SetupCheckPage } from "./pages/admin/SetupCheck";
 import { ReviewPage } from "./pages/Review";
 import { LaterPage } from "./pages/Later";
+import { ParcelsPage } from "./pages/Parcels";
 import { DigestPage } from "./pages/Digest";
 import { RulesPage } from "./pages/rules/RulesPage";
 import { QuarantinePage } from "./pages/rules/QuarantinePage";
@@ -116,6 +117,14 @@ function App() {
         element={
           <Protected>
             <LaterPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/parcels"
+        element={
+          <Protected>
+            <ParcelsPage />
           </Protected>
         }
       />

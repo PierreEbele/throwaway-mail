@@ -72,6 +72,10 @@ archive, delete.
 - **Later** takes a mail out of the inbox until this evening, tomorrow, the weekend, next week or a time you choose. It then
   comes back unread, with a notification (_Mail you put off coming back_, also during quiet hours). Waiting mail is listed
   under **Later** in the sidebar, and is never deleted by the retention period before it comes back.
+- **Parcels**: tracking numbers in new mail (La Poste / Colissimo, Chronopost, Mondial Relay, Colis Privé, UPS, DHL, DPD, GLS,
+  FedEx, USPS and postal numbers) are listed under **Parcels** in the sidebar and above the mail. _Track_ opens the carrier's
+  own site, never a link taken from the mail; the app itself never contacts the carrier, so a parcel only becomes _Delivered_
+  when a mail says so or when you mark it. Delivered parcels are forgotten after 30 days, silent ones after 90.
 - **Trackers**: tracking pixels are removed and tracking parameters (`utm_*`, `fbclid`, `mc_eid`…) stripped from links
   before the mail is stored. The number removed is shown above the mail.
 - **Phishing warning**: a red banner appears when the sender's domain imitates the site's (`paypa1.com`,

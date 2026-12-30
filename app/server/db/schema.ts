@@ -1,4 +1,5 @@
 import { sqliteTable, text, integer, real, blob, uniqueIndex, index, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { CARRIERS } from "../parser/carriers.js";
 
 /**
  * Users come from single sign-on (created at the first OpenID Connect login, role synced from IdP groups) or are
@@ -758,6 +759,29 @@ export const paperlessOutbox = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("paperless_outbox_due_idx").on(t.nextAttemptAt)],
+);
+
+/** Parcels found in the mail (services/parcels.ts). */
+export const parcels = sqliteTable(
+  "parcels",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Address of the first mail about it. */
+    addressId: text("address_id")
+      .notNull()
+      .references(() => addresses.id, { onDelete: "cascade" }),
+    /** Last mail about it. */
+    messageId: text("message_id").references(() => messages.id, { onDelete: "set null" }),
+    carrier: text("carrier", { enum: CARRIERS }).notNull(),
+    number: text("number").notNull(),
+    firstAt: integer("first_at").notNull(),
+    lastAt: integer("last_at").notNull(),
+    deliveredAt: integer("delivered_at"),
+  },
+  (t) => [uniqueIndex("parcels_user_number_uq").on(t.userId, t.number), index("parcels_message_idx").on(t.messageId)],
 );
 
 /** A user's own Paperless-ngx token, entered in the app (encrypted with APP_SECRET). */

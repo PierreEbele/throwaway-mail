@@ -486,3 +486,19 @@ export interface PaperlessSettings {
 }
 
 export type SnoozedMessage = MessageSummary & { address: string; site_name: string };
+
+export interface Parcel {
+  id: string;
+  carrier: string;
+  number: string;
+  /** The carrier's tracking page; null when the carrier is not known. */
+  url: string | null;
+  address_id: string;
+  site_name: string;
+  /** Last mail about it (null: deleted since). */
+  message_id: string | null;
+  subject: string | null;
+  first_at: number;
+  last_at: number;
+  delivered_at: number | null;
+}
