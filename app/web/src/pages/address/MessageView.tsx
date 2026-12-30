@@ -10,8 +10,8 @@ import { PaperclipIcon, ShieldIcon } from "../../components/icons";
 import { invalidate, invalidateMessage, useAgenda, useParcels } from "../../queries";
 import { formatBytes, formatNumber, fullDate } from "../../util";
 import { useT } from "../../i18n";
-import { AgendaLine } from "../Agenda";
-import { ParcelLine } from "../Parcels";
+import { AgendaLine } from "../../components/AgendaLine";
+import { ParcelLine } from "../../components/ParcelLine";
 import { SnoozeMenu, useSnooze } from "./SnoozeMenu";
 import { UnsubscribeButton } from "./UnsubscribeButton";
 

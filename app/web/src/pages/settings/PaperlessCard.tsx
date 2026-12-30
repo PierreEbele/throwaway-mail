@@ -8,29 +8,15 @@ import { PaperlessFields, usePaperlessSettings } from "../../components/Paperles
 import { invalidate } from "../../queries";
 import { useT } from "../../i18n";
 
-/** Paperless-ngx: the server (admins), own token, and the addresses whose mail is filed. */
-export function PaperlessCard() {
-  const { user } = useAuth();
+type Filing = { content: PaperlessContent; tags: number[] };
+const fileAddress = (id: string, v: Filing) => put<{ paperless: PaperlessSettings }>(`/v1/paperless/addresses/${id}`, v);
+
+/** Every change answers with the new settings. */
+function useSave() {
   const qc = useQueryClient();
   const toast = useToast();
-  const t = useT().paperless;
   const tc = useT().common;
-  const settings = usePaperlessSettings();
-  const s = settings.data;
-  const [url, setUrl] = useState<string | null>(null);
-  const [token, setToken] = useState("");
-  const [replacing, setReplacing] = useState(false);
-  const [adding, setAdding] = useState<{ id: string; content: PaperlessContent; tags: number[] }>({
-    id: "",
-    content: "attachments",
-    tags: [],
-  });
-  const all = useQuery({
-    queryKey: ["addresses", "for-paperless"],
-    enabled: !!s?.connected,
-    queryFn: () => get<{ addresses: Address[] }>("/v1/addresses?limit=1000").then((r) => r.addresses),
-  });
-  const save = useMutation({
+  return useMutation({
     mutationFn: (run: () => Promise<{ paperless: PaperlessSettings }>) => run(),
     onSuccess: (r) => {
       qc.setQueryData(["paperless-settings"], r.paperless);
@@ -38,11 +24,147 @@ export function PaperlessCard() {
       toast(tc.saved, "success");
     },
   });
-  const setAddress = (id: string, v: { content: PaperlessContent; tags: number[] }) =>
-    save.mutateAsync(() => put(`/v1/paperless/addresses/${id}`, v));
+}
+type Save = ReturnType<typeof useSave>;
+
+/** Address of the Paperless server (admins). */
+function ServerForm({ s, save }: { s: PaperlessSettings; save: Save }) {
+  const t = useT().paperless;
+  const tc = useT().common;
+  const [url, setUrl] = useState<string | null>(null);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(() => put("/v1/admin/paperless", { url: (url ?? s.url ?? "").trim() || null }));
+      }}
+    >
+      <label htmlFor="paperless-url" className="label">
+        {t.server}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="paperless-url"
+          type="url"
+          className="input"
+          placeholder="http://paperless:8000"
+          disabled={s.url_locked}
+          value={url ?? s.url ?? ""}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        {!s.url_locked && (
+          <button className="btn-secondary" disabled={save.isPending}>
+            {tc.save}
+          </button>
+        )}
+      </div>
+      {s.url_locked && <p className="mt-1 text-xs text-zinc-500">{t.serverLocked}</p>}
+    </form>
+  );
+}
+
+function TokenForm({ save, onSaved }: { save: Save; onSaved: () => void }) {
+  const t = useT().paperless;
+  const [token, setToken] = useState("");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(() => put("/v1/paperless/account", { token }), {
+          onSuccess: () => {
+            setToken("");
+            onSaved();
+          },
+        });
+      }}
+    >
+      <label htmlFor="paperless-token" className="label">
+        {t.token}
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="paperless-token"
+          type="password"
+          autoComplete="off"
+          className="input"
+          required
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+        />
+        <button className="btn-primary" disabled={save.isPending}>
+          {t.connect}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-zinc-500">{t.tokenHelp}</p>
+    </form>
+  );
+}
+
+/** Chooses one more address whose mail is filed. */
+function AddForm({ s, save }: { s: PaperlessSettings; save: Save }) {
+  const t = useT().paperless;
+  const [adding, setAdding] = useState<{ id: string; content: PaperlessContent; tags: number[] }>({
+    id: "",
+    content: "attachments",
+    tags: [],
+  });
+  const all = useQuery({
+    queryKey: ["addresses", "for-paperless"],
+    queryFn: () => get<{ addresses: Address[] }>("/v1/addresses?limit=1000").then((r) => r.addresses),
+  });
+  const filed = new Set(s.addresses.map((a) => a.address_id));
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save
+          .mutateAsync(() => fileAddress(adding.id, { content: adding.content, tags: adding.tags }))
+          .then(
+            () => setAdding({ id: "", content: "attachments", tags: [] }),
+            () => {},
+          );
+      }}
+    >
+      <label htmlFor="paperless-address" className="label">
+        {t.add}
+      </label>
+      <select
+        id="paperless-address"
+        className="input"
+        required
+        value={adding.id}
+        onChange={(e) => setAdding({ ...adding, id: e.target.value })}
+      >
+        <option value="">{t.chooseAddress}</option>
+        {all.data
+          ?.filter((a) => !filed.has(a.id))
+          .map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.site_name} ({a.email})
+            </option>
+          ))}
+      </select>
+      <div className="flex flex-wrap items-center gap-2">
+        <PaperlessFields enabled content={adding.content} tags={adding.tags} onChange={(v) => setAdding({ ...adding, ...v })} />
+        <button className="btn-primary" disabled={save.isPending}>
+          {t.addButton}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Paperless-ngx: the server (admins), own token, and the addresses whose mail is filed. */
+export function PaperlessCard() {
+  const { user } = useAuth();
+  const t = useT().paperless;
+  const settings = usePaperlessSettings();
+  const s = settings.data;
+  const [replacing, setReplacing] = useState(false);
+  const save = useSave();
   const admin = user?.role === "admin";
   if (!s || (!s.available && !admin)) return null;
-  const filed = new Set(s.addresses.map((a) => a.address_id));
   return (
     <section className="card mt-4 max-w-xl space-y-4 p-5 text-sm" aria-label={t.title}>
       <div>
@@ -51,35 +173,7 @@ export function PaperlessCard() {
         </h2>
         <p className="mt-1 text-zinc-500">{t.help}</p>
       </div>
-      {admin && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate(() => put("/v1/admin/paperless", { url: (url ?? s.url ?? "").trim() || null }));
-          }}
-        >
-          <label htmlFor="paperless-url" className="label">
-            {t.server}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="paperless-url"
-              type="url"
-              className="input"
-              placeholder="http://paperless:8000"
-              disabled={s.url_locked}
-              value={url ?? s.url ?? ""}
-              onChange={(e) => setUrl(e.target.value)}
-            />
-            {!s.url_locked && (
-              <button className="btn-secondary" disabled={save.isPending}>
-                {tc.save}
-              </button>
-            )}
-          </div>
-          {s.url_locked && <p className="mt-1 text-xs text-zinc-500">{t.serverLocked}</p>}
-        </form>
-      )}
+      {admin && <ServerForm s={s} save={save} />}
       {!s.available ? (
         <p className="text-zinc-500">{t.noServer}</p>
       ) : !s.can_store_token ? (
@@ -97,36 +191,7 @@ export function PaperlessCard() {
           </button>
         </div>
       ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate(() => put("/v1/paperless/account", { token }), {
-              onSuccess: () => {
-                setToken("");
-                setReplacing(false);
-              },
-            });
-          }}
-        >
-          <label htmlFor="paperless-token" className="label">
-            {t.token}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="paperless-token"
-              type="password"
-              autoComplete="off"
-              className="input"
-              required
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-            <button className="btn-primary" disabled={save.isPending}>
-              {t.connect}
-            </button>
-          </div>
-          <p className="mt-1 text-xs text-zinc-500">{t.tokenHelp}</p>
-        </form>
+        <TokenForm save={save} onSaved={() => setReplacing(false)} />
       )}
       <ErrorText error={save.error} />
       {(s.connected || s.addresses.length > 0) && (
@@ -149,7 +214,7 @@ export function PaperlessCard() {
                       enabled={s.connected}
                       content={a.content}
                       tags={a.tags}
-                      onChange={(v) => setAddress(a.address_id, v)}
+                      onChange={(v) => save.mutateAsync(() => fileAddress(a.address_id, v))}
                     />
                     <button
                       className="btn-ghost"
@@ -166,44 +231,7 @@ export function PaperlessCard() {
           </ul>
         </div>
       )}
-      {s.connected && (
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void setAddress(adding.id, { content: adding.content, tags: adding.tags }).then(
-              () => setAdding({ id: "", content: "attachments", tags: [] }),
-              () => {},
-            );
-          }}
-        >
-          <label htmlFor="paperless-address" className="label">
-            {t.add}
-          </label>
-          <select
-            id="paperless-address"
-            className="input"
-            required
-            value={adding.id}
-            onChange={(e) => setAdding({ ...adding, id: e.target.value })}
-          >
-            <option value="">{t.chooseAddress}</option>
-            {all.data
-              ?.filter((a) => !filed.has(a.id))
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.site_name} ({a.email})
-                </option>
-              ))}
-          </select>
-          <div className="flex flex-wrap items-center gap-2">
-            <PaperlessFields enabled content={adding.content} tags={adding.tags} onChange={(v) => setAdding({ ...adding, ...v })} />
-            <button className="btn-primary" disabled={save.isPending}>
-              {t.addButton}
-            </button>
-          </div>
-        </form>
-      )}
+      {s.connected && <AddForm s={s} save={save} />}
     </section>
   );
 }
