@@ -3,8 +3,10 @@ import type { Email } from "postal-mime";
 import { mailParts } from "../../app/server/services/paperless.js";
 
 const pdf = { filename: "bill.pdf", mimeType: "application/pdf", disposition: "attachment", content: new Uint8Array([1, 2]).buffer };
-const names = (m: { text?: string; html?: string; attachments?: unknown[] }, content: "both" | "mail" | "attachments" = "both") =>
-  mailParts(new Uint8Array(), { subject: "Bill", attachments: [pdf], ...m } as unknown as Email, content).map((p) => p.filename);
+const names = (
+  m: { subject?: string; text?: string; html?: string; attachments?: unknown[] },
+  content: "both" | "mail" | "attachments" = "both",
+) => mailParts(new Uint8Array(), { subject: "Bill", attachments: [pdf], ...m } as unknown as Email, content).map((p) => p.filename);
 
 describe("what is filed in Paperless for one mail", () => {
   it.each([
@@ -25,6 +27,11 @@ describe("what is filed in Paperless for one mail", () => {
     [{ html: "<p>Your bill</p>" }],
     [{ html: '<img src="https://shop.example/bill.png">' }],
   ])("the mail too when it says something: %j", (m) => expect(names(m)).toEqual(["Bill.eml", "bill.pdf"]));
+
+  it("only the files of a mail without a subject, unless there are none", () => {
+    for (const subject of [undefined, "", "  "]) expect(names({ subject, text: "Here it is" })).toEqual(["bill.pdf"]);
+    expect(names({ subject: "", text: "Here it is", attachments: [] })).toEqual(["Mail.eml"]);
+  });
 
   it("keeps an empty mail that has nothing else to file, or that was asked for", () => {
     expect(names({ attachments: [] })).toEqual(["Bill.eml"]);

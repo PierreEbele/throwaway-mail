@@ -24,7 +24,11 @@ export const paperless = area(
     addButton: "Add",
     stop: (a: string) => `Stop filing ${a}`,
     content: "What is filed",
-    contents: { attachments: "Attachments only", mail: "The mail itself", both: "The mail (unless empty) and its attachments" },
+    contents: {
+      attachments: "Attachments only",
+      mail: "The mail itself",
+      both: "The mail (unless it has no subject or text) and its attachments",
+    },
     tags: "Tags",
     tagIds: "Tag ids (e.g. 4, 12)",
     noTags: "No tag",
@@ -55,7 +59,7 @@ export const paperless = area(
     contents: {
       attachments: "Pièces jointes seulement",
       mail: "Le courriel lui-même",
-      both: "Le courriel (sauf s’il est vide) et ses pièces jointes",
+      both: "Le courriel (sauf sans objet ou sans texte) et ses pièces jointes",
     },
     tags: "Étiquettes",
     tagIds: "Identifiants d’étiquettes (ex. 4, 12)",

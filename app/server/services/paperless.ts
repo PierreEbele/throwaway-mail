@@ -140,8 +140,8 @@ export function mailParts(raw: Uint8Array, email: Email, content: Filing["conten
             const ext = a.mimeType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
             return { filename: safe(a.filename?.trim() || `${subject} ${i + 1}.${ext}`), content: bytes };
           });
-  // An empty mail that only carries files would be a blank document next to them.
-  if (content === "attachments" || (files.length && isEmptyMail(email))) return files;
+  // Without a subject or a text, the mail only carries its files: it would be a useless document next to them.
+  if (content === "attachments" || (files.length && (!email.subject?.trim() || isEmptyMail(email)))) return files;
   return [{ filename: safe(`${subject}.eml`), title: subject, content: raw }, ...files];
 }
 
