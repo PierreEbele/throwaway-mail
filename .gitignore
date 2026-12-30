@@ -2,6 +2,10 @@ node_modules
 dist
 data
 .env
+.env.*
+!.env.example
+docker-compose.override.yml*
+*.bak-*
 *.db
 *.db-*
 test-results
