@@ -3,9 +3,8 @@ import type { Deps } from "../context.js";
 import { parcels, type Address } from "../db/schema.js";
 import { newId } from "../lib/crypto.js";
 import { extractParcels, saysDelivered } from "../parser/parcels.js";
-import { bodyText } from "../parser/index.js";
+import { DAY } from "../lib/time.js";
 
-const DAY = 86400_000;
 /** Delivered parcels are forgotten after a month, silent ones after three. */
 export const KEEP_DELIVERED_MS = 30 * DAY;
 export const KEEP_SILENT_MS = 90 * DAY;
@@ -14,14 +13,14 @@ export interface ParcelMail {
   address: Address;
   messageId: string;
   subject: string | null;
-  text: string | null;
+  text: string;
   html: string | null;
   sender: string | null;
 }
 
 /** Remembers the parcels a stored mail talks about. A later mail about the same parcel updates it. */
 export function recordParcels(deps: Deps, m: ParcelMail): number {
-  const found = extractParcels({ subject: m.subject, text: bodyText(m), html: m.html, sender: m.sender });
+  const found = extractParcels({ subject: m.subject, text: m.text, html: m.html, sender: m.sender });
   if (!found.length) return 0;
   const now = deps.now();
   // "Delivered" says which parcel only when the mail is about a single one.

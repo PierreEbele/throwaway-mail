@@ -25,11 +25,10 @@ import { listed, looksLikeLeak, parseList, senderDomain } from "../../lib/sender
 import { boundedInput, runParser } from "../../parser/index.js";
 import { unsubscribeCandidates } from "../../parser/unsubscribe.js";
 import { pauseExpired } from "../reminders.js";
-import { addressFiling, deliverToPaperless, NOT_CONNECTED, ruleFiling } from "../paperless.js";
-import { recordDeadlines, recordInvitations } from "../agenda.js";
-import { recordParcels } from "../parcels.js";
+import { deliverToPaperless, NOT_CONNECTED, planFiling } from "../paperless.js";
 import { handleReply, REVERSE_LOCAL_RE } from "../replies.js";
 import { authResult } from "./auth.js";
+import { recordContents } from "./contents.js";
 import { afterStore, emitBlocked, recordLeak, rejectLockedLeak } from "./effects.js";
 import {
   destinationEmails,
@@ -229,18 +228,14 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     return { action: "reject", reason: "sender_not_site" };
   }
   // Catch-all mail kept for nobody and quarantined mail are not filed.
-  const mayFile = !preservedForward && !effect.quarantine;
-  const byAddress = mayFile && !!addressFiling(deps, address, rcpt.full);
-  // The address's own setting comes first: the mail is filed once.
-  const ruled = mayFile && !byAddress ? effect.paperless : null;
-  const paperless = byAddress || (!!ruled && !!ruleFiling(deps, address.userId, ruled));
+  const filing = preservedForward || effect.quarantine ? null : planFiling(deps, address, rcpt.full, effect.paperless);
   const phishing = address.isUnassigned ? null : authWarning(address.siteUrl, email.from?.address ?? null, auth);
   const kept = attachmentRows(deps, id, email.attachments, now);
   deps.db.transaction((tx) => {
     tx.insert(messages)
       .values({
-        paperless: paperless ? "pending" : ruled ? "failed" : null,
-        paperlessError: ruled && !paperless ? NOT_CONNECTED : null,
+        paperless: filing?.state ?? null,
+        paperlessError: filing?.state === "failed" ? NOT_CONNECTED : null,
         id,
         addressId: address.id,
         userId: address.userId,
@@ -287,12 +282,12 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
       tx.insert(messageRaw)
         .values({ messageId: id, raw: Buffer.from(input.raw), keepUntil: effect.quarantine ? null : now + RAW_KEEP_MS })
         .run();
-    if (paperless)
+    if (filing?.state === "pending")
       tx.insert(paperlessOutbox)
         .values({
           messageId: id,
           raw: Buffer.from(input.raw),
-          filingJson: ruled ? JSON.stringify(ruled) : null,
+          filingJson: filing.rule ? JSON.stringify(filing.rule) : null,
           nextAttemptAt: now,
           createdAt: now,
         })
@@ -359,40 +354,12 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     notifyTargets: effect.notify,
     quarantined: effect.quarantine,
   });
-  // What the mail is about (parcels, invitations, deadlines): never from mail that looks forged, is held, or belongs to nobody yet.
-  if (!phishing && !effect.quarantine && !preservedForward) {
-    try {
-      recordInvitations(deps, {
-        address,
-        messageId: id,
-        subject: email.subject ?? null,
-        sender: senderAddr,
-        attachments: email.attachments,
-      });
-      recordDeadlines(deps, {
-        address,
-        messageId: id,
-        subject: email.subject ?? null,
-        text: body.text ?? null,
-        html: body.html ?? null,
-        sender: senderAddr,
-        bulk: list.bulk,
-      });
-      recordParcels(deps, {
-        address,
-        messageId: id,
-        subject: email.subject ?? null,
-        text: body.text ?? null,
-        html: body.html ?? null,
-        sender: senderAddr,
-      });
-    } catch (e) {
-      log.error("reading parcels and dates failed", { message_id: id, err: e as Error });
-    }
-  }
+  // Never from mail that looks forged, is held, or belongs to nobody yet.
+  if (!phishing && !effect.quarantine && !preservedForward)
+    recordContents(deps, { address, messageId: id, email, body, sender: senderAddr, bulk: list.bulk });
   recordMatches(deps, effect);
   applyAddressEffects(deps, address, effect, senderAddr);
-  if (paperless)
+  if (filing?.state === "pending")
     void deliverToPaperless(deps, id).catch((e) => log.error("Paperless delivery crashed", { message_id: id, err: e as Error }));
 
   return forwardTo

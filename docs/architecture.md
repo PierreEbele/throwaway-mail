@@ -52,7 +52,7 @@ app/server/            Hono API (Node 22, SQLite via Drizzle)
     rules/             Rule schema (zod), ReDoS-guarded regex, evaluation and address-level effects
     deliveries         Delivery attempts, fallback logic shared by SMTP senders, failed-deliveries log, retry
     mailbox/           IMAP poller, runner, SMTP forwarding, recipient detection, app-side destination verification
-    addresses, categories, notify, pgp, reminders, retention, snooze, parcels, agenda, breaches, metrics, icons, domains, destinations
+    addresses, categories, notify, pgp, reminders, retention, snooze, parcels, agenda (invitations, deadlines), breaches, metrics, icons, domains, destinations
   lib/                 Pure helpers: senders (leak checks), phishing, trackers, listheaders, outbound, sanitize, time
   parser/              Verification-code and link extraction (English, French, German, Spanish and Italian), pluggable strategies
   cloudflare/          Live, mock and unconfigured Cloudflare clients
@@ -82,8 +82,7 @@ scripts/               simulate-mail, parse-eml, backup, fake-idp
 7. Store the message (with the matched rules, the full header section up to 256 KB, and a raw copy when it is
    quarantined or forwarded: kept 3 days for retries, until release for quarantine), its extracted items and any leak
    event in one transaction.
-8. Unless the mail looks forged or is quarantined, read its parcels, invitations and deadlines (`services/parcels.ts`,
-   `services/agenda.ts`).
+8. Unless the mail looks forged or is quarantined, read its parcels, invitations and deadlines (`ingest/contents.ts`).
 9. Publish the live event, send notifications, apply self-destruction, and send the mail to Paperless-ngx when its address has
    a route (`services/paperless.ts`; the raw copy stays in `paperless_outbox` until Paperless accepted it).
 10. Answer the Worker: plain forwards, `send` copies (PGP-encrypted, or changed: reverse alias, attachments removed,

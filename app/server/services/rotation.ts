@@ -5,8 +5,7 @@ import { addressSettings } from "./alias-format.js";
 import { replaceAddress } from "./addresses.js";
 import { notify } from "./notify.js";
 import { addressUrl } from "../lib/links.js";
-
-const DAY = 86400_000;
+import { DAY } from "../lib/time.js";
 
 export interface RotationPolicy {
   mode: "off" | "after_leak" | "every";

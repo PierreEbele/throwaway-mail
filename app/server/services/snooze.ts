@@ -1,11 +1,12 @@
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { Deps } from "../context.js";
 import { addresses, messages } from "../db/schema.js";
+import { DAY } from "../lib/time.js";
 import { notify } from "./notify.js";
 import { addressUrl } from "../lib/links.js";
 
 /** A mail can be put off for this long at most. */
-export const MAX_SNOOZE_MS = 366 * 86400_000;
+export const MAX_SNOOZE_MS = 366 * DAY;
 
 /** Brings back the mail whose time has come: unread in its inbox again, with a notification. Returns the count. */
 export function wakeSnoozed(deps: Deps): number {

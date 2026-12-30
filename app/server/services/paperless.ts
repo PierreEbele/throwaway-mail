@@ -10,8 +10,9 @@ import { backoffMs } from "./webhooks.js";
 
 /**
  * Files mail sent to chosen addresses into Paperless-ngx: the mail itself, its attachments, or both. The addresses come
- * from PAPERLESS_ROUTES, or from the app's own settings with each user's token. The original message waits in paperless_outbox only until Paperless accepted every part (at
- * most GIVE_UP_MS), so nothing is lost while Paperless is down and nothing is kept afterwards.
+ * from PAPERLESS_ROUTES, or from the app's own settings with each user's token. The original message
+ * waits in paperless_outbox only until Paperless accepted every part (at most GIVE_UP_MS), so nothing is lost while
+ * Paperless is down and nothing is kept afterwards.
  */
 
 /** Shown on a mail a rule wanted filed while its owner had no usable token. */
@@ -64,6 +65,18 @@ export function addressFiling(deps: Pick<Deps, "config" | "db">, address: { id: 
 export function ruleFiling(deps: Pick<Deps, "config" | "db">, userId: string, rule: Omit<Filing, "token">): Filing | null {
   const token = paperlessUrl(deps) && accountToken(deps, userId);
   return token ? { token, tags: rule.tags, content: rule.content } : null;
+}
+
+/** Whether a new mail is filed. The address's own setting comes before a rule's, so it is filed once; "failed": a rule wants it, but there is no token. */
+export function planFiling(
+  deps: Pick<Deps, "config" | "db">,
+  address: { id: string; userId: string },
+  email: string,
+  rule: Omit<Filing, "token"> | null,
+): { state: "pending" | "failed"; rule: Omit<Filing, "token"> | null } | null {
+  if (addressFiling(deps, address, email)) return { state: "pending", rule: null };
+  if (!rule) return null;
+  return { state: ruleFiling(deps, address.userId, rule) ? "pending" : "failed", rule };
 }
 
 /** Which of the user's addresses are filed: e-mails from PAPERLESS_ROUTES (any owner), and ids chosen in the app. */

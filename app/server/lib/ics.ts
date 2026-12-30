@@ -1,5 +1,7 @@
 /** Reading and writing the small part of iCalendar (RFC 5545) the agenda needs. */
 
+import { DAY } from "./time.js";
+
 export interface IcsEvent {
   uid: string;
   sequence: number;
@@ -17,7 +19,6 @@ export interface IcsEvent {
 }
 
 const MAX_EVENTS = 10;
-const DAY = 86400_000;
 
 /** Zone names Outlook and Exchange write instead of IANA ones. */
 const WINDOWS_ZONES: Record<string, string> = {

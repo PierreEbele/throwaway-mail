@@ -14,7 +14,7 @@ import { scheduledBackup } from "./services/backup/index.js";
 import { probeTick } from "./services/probe.js";
 import { startSubmission } from "./services/submission.js";
 import { processPaperlessOutbox } from "./services/paperless.js";
-import { remindDeadlines } from "./services/agenda.js";
+import { remindDeadlines } from "./services/deadlines.js";
 import { breachChecks, checkBreaches } from "./services/breaches.js";
 import { wakeSnoozed } from "./services/snooze.js";
 import { processWebhookOutbox } from "./services/webhooks.js";

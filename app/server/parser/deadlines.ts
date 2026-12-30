@@ -1,6 +1,7 @@
 /** Finds the end of a free trial or the next renewal of a subscription in a mail (English, French, German, Spanish, Italian). */
 
-const DAY = 86400_000;
+import { DAY } from "../lib/time.js";
+
 const MAX_AHEAD_DAYS = 400;
 const MAX_TEXT = 20_000;
 /** A date further than this from the words that explain it is about something else. */

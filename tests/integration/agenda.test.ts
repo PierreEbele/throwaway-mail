@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDomain, ingest, loginAs, makeTestApp, setupAdmin } from "../helpers.js";
-import { remindDeadlines } from "../../app/server/services/agenda.js";
+import { remindDeadlines } from "../../app/server/services/deadlines.js";
 import { runRetention } from "../../app/server/services/retention.js";
 
 const DAY = 86400_000;
