@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Deps } from "../context.js";
 import { addresses, categories, messageRaw, messages, sessions, shareVisits } from "../db/schema.js";
 import { expireAttachments } from "./attachments.js";
+import { pruneAgenda } from "./agenda.js";
 import { pruneParcels } from "./parcels.js";
 import { VISIT_KEEP_MS } from "./share-access.js";
 
@@ -36,6 +37,7 @@ export function runRetention(deps: Deps): number {
     .where(lt(shareVisits.at, now - VISIT_KEEP_MS))
     .run();
   pruneParcels(deps);
+  pruneAgenda(deps);
   expireAttachments(deps);
   // Raw copies kept for retries of failed forwards (quarantined mail has no keep_until and stays).
   deps.db.delete(messageRaw).where(lt(messageRaw.keepUntil, now)).run();

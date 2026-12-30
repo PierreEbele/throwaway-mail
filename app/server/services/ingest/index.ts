@@ -26,6 +26,7 @@ import { boundedInput, runParser } from "../../parser/index.js";
 import { unsubscribeCandidates } from "../../parser/unsubscribe.js";
 import { pauseExpired } from "../reminders.js";
 import { addressFiling, deliverToPaperless, NOT_CONNECTED, ruleFiling } from "../paperless.js";
+import { recordInvitations } from "../agenda.js";
 import { recordParcels } from "../parcels.js";
 import { handleReply, REVERSE_LOCAL_RE } from "../replies.js";
 import { authResult } from "./auth.js";
@@ -358,9 +359,16 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     notifyTargets: effect.notify,
     quarantined: effect.quarantine,
   });
-  // What the mail is about (parcels...): never from mail that looks forged, is held, or belongs to nobody yet.
+  // What the mail is about (parcels, invitations): never from mail that looks forged, is held, or belongs to nobody yet.
   if (!phishing && !effect.quarantine && !preservedForward) {
     try {
+      recordInvitations(deps, {
+        address,
+        messageId: id,
+        subject: email.subject ?? null,
+        sender: senderAddr,
+        attachments: email.attachments,
+      });
       recordParcels(deps, {
         address,
         messageId: id,
@@ -370,7 +378,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
         sender: senderAddr,
       });
     } catch (e) {
-      log.error("reading parcels failed", { message_id: id, err: e as Error });
+      log.error("reading parcels and dates failed", { message_id: id, err: e as Error });
     }
   }
   recordMatches(deps, effect);

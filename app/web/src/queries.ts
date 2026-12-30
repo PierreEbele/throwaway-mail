@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { get } from "./api";
-import type { Parcel, Share, SnoozedMessage } from "./types";
+import type { AgendaItem, Parcel, Share, SnoozedMessage } from "./types";
 
 /** Shares of the signed-in user and whether sharing is turned on for the server (cached for the menus). */
 export function useShares() {
@@ -19,6 +19,15 @@ export function useSnoozed(enabled = true) {
 /** Parcels found in the mail, those on their way first. */
 export function useParcels(enabled = true) {
   return useQuery({ queryKey: ["parcels"], enabled, queryFn: () => get<{ parcels: Parcel[] }>("/v1/parcels").then((r) => r.parcels) });
+}
+
+/** Upcoming dates found in the mail, and the calendar feed's token. */
+export function useAgenda(enabled = true) {
+  return useQuery({
+    queryKey: ["agenda"],
+    enabled,
+    queryFn: () => get<{ feed_token: string | null; items: AgendaItem[] }>("/v1/agenda"),
+  });
 }
 
 /** Invalidates each of the given query keys. */
@@ -55,6 +64,7 @@ export function invalidateNewMail(qc: QueryClient, addressId: string) {
     ["review"],
     ["review-count"],
     ["parcels"],
+    ["agenda"],
   );
 }
 

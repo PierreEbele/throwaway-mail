@@ -502,3 +502,20 @@ export interface Parcel {
   last_at: number;
   delivered_at: number | null;
 }
+
+export interface AgendaItem {
+  id: string;
+  kind: "event";
+  status: "proposed" | "added" | "dismissed" | "cancelled";
+  title: string;
+  location: string | null;
+  starts_at: number;
+  ends_at: number | null;
+  /** YYYY-MM-DD of an all-day entry. */
+  day: string | null;
+  recurring: boolean;
+  sender: string | null;
+  address_id: string;
+  site_name: string;
+  message_id: string | null;
+}

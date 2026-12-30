@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { del, patch, post } from "../api";
 import { useToast } from "./ui";
 import { useAuth } from "../auth";
-import { useParcels, useShares, useSnoozed } from "../queries";
+import { useAgenda, useParcels, useShares, useSnoozed } from "../queries";
 import { useReviewCount } from "../pages/Review";
 import {
   ADDRESS_DRAG_TYPE,
@@ -67,6 +67,7 @@ function Icon({ d }: { d: string }) {
 const ICONS = {
   inbox: "M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z",
   paperless: "M7 3h8l4 4v14H7zM14 3v5h5M10 12h6M10 16h6",
+  agenda: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4",
   parcels: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
   later: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
   archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
@@ -206,6 +207,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const searches = useSavedSearches(!!user);
   const paperless = usePaperless(!!user).data ?? [];
   const parcels = useParcels(!!user).data ?? [];
+  const proposed = useAgenda(!!user).data?.items.filter((e) => e.status === "proposed").length;
   const snoozed = useSnoozed(!!user).data?.length ?? 0;
   const loc = useLocation();
   const qc = useQueryClient();
@@ -284,6 +286,11 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </NavLink>
         )}
         <Folder to={folderHref("archived")} active={isFolder("archived")} icon={<Icon d={ICONS.archive} />} label={t.archived} />
+        <NavLink to="/agenda" className={navCls}>
+          <Icon d={ICONS.agenda} />
+          <span className="flex-1">{t.agenda}</span>
+          <span className="text-xs text-zinc-500 tabular-nums">{proposed || ""}</span>
+        </NavLink>
         <NavLink to="/digest" className={navCls}>
           <Icon d={ICONS.digest} />
           <span className="flex-1">{t.thisWeek}</span>

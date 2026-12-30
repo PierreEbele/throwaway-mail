@@ -35,6 +35,8 @@ export const users = sqliteTable("users", {
     .default("first"),
   /** Flag addresses that received nothing this many minutes after creation (0: never). */
   noMailWarnMinutes: integer("no_mail_warn_minutes").notNull().default(15),
+  /** Secret token of the calendar feed (null: off). */
+  calendarToken: text("calendar_token").unique(),
   /** Ask for a passkey after the password (second factor without an authenticator app). */
   passkeySecondFactor: integer("passkey_second_factor", { mode: "boolean" }).notNull().default(false),
   /** New-address settings (JSON, see services/alias-format.ts): local-part format, default expiry and mail quota. */
@@ -784,6 +786,46 @@ export const parcels = sqliteTable(
   (t) => [uniqueIndex("parcels_user_number_uq").on(t.userId, t.number), index("parcels_message_idx").on(t.messageId)],
 );
 
+/** Dates found in the mail (services/agenda.ts): invitations. */
+export const agendaItems = sqliteTable(
+  "agenda_items",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addressId: text("address_id")
+      .notNull()
+      .references(() => addresses.id, { onDelete: "cascade" }),
+    /** Last mail about it. */
+    messageId: text("message_id").references(() => messages.id, { onDelete: "set null" }),
+    kind: text("kind", { enum: ["event"] }).notNull(),
+    /** What makes it unique for its address: the UID of an invitation. */
+    uid: text("uid").notNull(),
+    /** Only the same sender may change or cancel it. */
+    sender: text("sender"),
+    title: text("title").notNull(),
+    location: text("location"),
+    /** Epoch ms; midnight UTC of `day` for an all-day entry. */
+    startsAt: integer("starts_at").notNull(),
+    endsAt: integer("ends_at"),
+    /** YYYY-MM-DD of an all-day entry. */
+    day: text("day"),
+    tz: text("tz"),
+    rrule: text("rrule"),
+    sequence: integer("sequence").notNull().default(0),
+    /** "added": in the calendar feed. */
+    status: text("status", { enum: ["proposed", "added", "dismissed", "cancelled"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("agenda_items_uq").on(t.addressId, t.kind, t.uid),
+    index("agenda_items_user_idx").on(t.userId, t.startsAt),
+    index("agenda_items_message_idx").on(t.messageId),
+  ],
+);
+
 /** A user's own Paperless-ngx token, entered in the app (encrypted with APP_SECRET). */
 export const paperlessAccounts = sqliteTable("paperless_accounts", {
   userId: text("user_id")
@@ -854,6 +896,7 @@ export type Domain = typeof domains.$inferSelect;
 export type Address = typeof addresses.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Destination = typeof destinations.$inferSelect;
+export type AgendaItem = typeof agendaItems.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type ReverseContact = typeof reverseContacts.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;

@@ -21,6 +21,7 @@ import { SetupCheckPage } from "./pages/admin/SetupCheck";
 import { ReviewPage } from "./pages/Review";
 import { LaterPage } from "./pages/Later";
 import { ParcelsPage } from "./pages/Parcels";
+import { AgendaPage } from "./pages/Agenda";
 import { DigestPage } from "./pages/Digest";
 import { RulesPage } from "./pages/rules/RulesPage";
 import { QuarantinePage } from "./pages/rules/QuarantinePage";
@@ -125,6 +126,14 @@ function App() {
         element={
           <Protected>
             <ParcelsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/agenda"
+        element={
+          <Protected>
+            <AgendaPage />
           </Protected>
         }
       />

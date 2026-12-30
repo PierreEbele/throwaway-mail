@@ -76,6 +76,10 @@ archive, delete.
   FedEx, USPS and postal numbers) are listed under **Parcels** in the sidebar and above the mail. _Track_ opens the carrier's
   own site, never a link taken from the mail; the app itself never contacts the carrier, so a parcel only becomes _Delivered_
   when a mail says so or when you mark it. Delivered parcels are forgotten after 30 days, silent ones after 90.
+- **Invitations** (`.ics` files) show their date above the mail and under **Agenda**. They are only proposed, since anyone can
+  send one: _Add to the agenda_ puts them in your calendar feed. The sender's later changes and cancellation are followed;
+  nothing is ever sent back to them. Under **Agenda → Calendar feed**, turn on a private address to subscribe to from Google
+  Calendar, Apple Calendar or Thunderbird. Changes to a single date of a repeating event are not followed.
 - **Trackers**: tracking pixels are removed and tracking parameters (`utm_*`, `fbclid`, `mc_eid`…) stripped from links
   before the mail is stored. The number removed is shown above the mail.
 - **Phishing warning**: a red banner appears when the sender's domain imitates the site's (`paypa1.com`,

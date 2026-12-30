@@ -7,9 +7,10 @@ import { Badge, CopyButton, ErrorText, Spinner, confirmAction, useToast } from "
 import { PaperlessState } from "../../components/PaperlessState";
 import { MailText } from "../../components/MailLinks";
 import { PaperclipIcon, ShieldIcon } from "../../components/icons";
-import { invalidate, invalidateMessage, useParcels } from "../../queries";
+import { invalidate, invalidateMessage, useAgenda, useParcels } from "../../queries";
 import { formatBytes, formatNumber, fullDate } from "../../util";
 import { useT } from "../../i18n";
+import { AgendaLine } from "../Agenda";
 import { ParcelLine } from "../Parcels";
 import { SnoozeMenu, useSnooze } from "./SnoozeMenu";
 import { UnsubscribeButton } from "./UnsubscribeButton";
@@ -54,6 +55,7 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
   const tc = useT().common;
   const tl = useT().later;
   const snooze = useSnooze();
+  const dates = (useAgenda().data?.items ?? []).filter((e) => e.message_id === id);
   const parcels = (useParcels().data ?? []).filter((p) => p.message_id === id);
   const formatSize = (n: number) => (n < 1024 ? tm.bytes(formatNumber(n)) : formatBytes(n));
   const refresh = (addressId: string) => invalidateMessage(qc, id, addressId);
@@ -225,6 +227,11 @@ export function MessageView({ id, onGone, fill, to }: { id: string; onGone: () =
             ))}
         </ul>
       )}
+      {dates.map((e) => (
+        <div key={e.id} className="rounded-md bg-zinc-100 p-3 dark:bg-zinc-800">
+          <AgendaLine e={e} />
+        </div>
+      ))}
       {parcels.map((p) => (
         <div key={p.id} className="rounded-md bg-zinc-100 p-3 dark:bg-zinc-800">
           <ParcelLine p={p} />
