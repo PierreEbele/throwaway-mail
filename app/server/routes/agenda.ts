@@ -19,7 +19,7 @@ const rowsOf = (d: Deps, userId: string) =>
     .all()
     .filter(({ e }) => isAhead(e, d.now()));
 
-/** Invitations found in the mail, and the private calendar feed. */
+/** Invitations and deadlines found in the mail, and the private calendar feed. */
 export function registerAgenda(r: ApiRouter) {
   r.add(
     {
@@ -27,7 +27,7 @@ export function registerAgenda(r: ApiRouter) {
       path: "/v1/agenda",
       summary: "Upcoming entries found in own mail, soonest first, and the token of the calendar feed",
       description:
-        "`status`: `proposed` (an invitation not added yet), `added` (in the calendar feed), `dismissed` or `cancelled` (by its sender). " +
+        "`kind`: `event` (an invitation), `trial_end` or `renewal` (found in the text, added by themselves). `status`: `proposed` (an invitation not added yet), `added` (in the calendar feed), `dismissed` or `cancelled` (by its sender). " +
         "`day` is set for all-day entries.",
       tags: ["agenda"],
       auth: "user",
@@ -36,6 +36,7 @@ export function registerAgenda(r: ApiRouter) {
       const user = c.get("user")!;
       return c.json({
         feed_token: user.calendarToken,
+        reminder_days: user.deadlineReminderDays,
         items: rowsOf(c.get("deps"), user.id).map(({ e, site }) => ({
           id: e.id,
           kind: e.kind,
@@ -52,6 +53,25 @@ export function registerAgenda(r: ApiRouter) {
           message_id: e.messageId,
         })),
       });
+    },
+  );
+
+  r.add(
+    {
+      method: "put",
+      path: "/v1/agenda/reminder",
+      summary: "Choose how many days before the end of a trial or a renewal its reminder is sent (0: none)",
+      tags: ["agenda"],
+      auth: "user",
+      body: z.object({ days: z.number().int().min(0).max(30) }),
+    },
+    (c, { body }) => {
+      c.get("deps")
+        .db.update(users)
+        .set({ deadlineReminderDays: body.days })
+        .where(eq(users.id, c.get("user")!.id))
+        .run();
+      return c.json({ reminder_days: body.days });
     },
   );
 

@@ -8,7 +8,7 @@ export type Level = (typeof LEVELS)[number];
 export function defaultLevel(type: string): Level {
   if (type === "system.alert") return "urgent";
   if (type === "code.received" || type === "leak.detected" || type === "message.reminder") return "high";
-  if (type === "message.received" || type === "address.expiring" || type === "forward.failed") return "default";
+  if (type === "message.received" || type === "address.expiring" || type === "deadline.soon" || type === "forward.failed") return "default";
   return "low";
 }
 

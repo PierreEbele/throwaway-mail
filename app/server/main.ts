@@ -14,6 +14,7 @@ import { scheduledBackup } from "./services/backup/index.js";
 import { probeTick } from "./services/probe.js";
 import { startSubmission } from "./services/submission.js";
 import { processPaperlessOutbox } from "./services/paperless.js";
+import { remindDeadlines } from "./services/agenda.js";
 import { wakeSnoozed } from "./services/snooze.js";
 import { processWebhookOutbox } from "./services/webhooks.js";
 import { resetDemo } from "./services/demo.js";
@@ -119,6 +120,11 @@ const summaryTimer = setInterval(() => {
     wakeSnoozed(deps);
   } catch (e) {
     logger.error("bringing back put-off mail failed", { err: e as Error });
+  }
+  try {
+    remindDeadlines(deps);
+  } catch (e) {
+    logger.error("deadline reminders failed", { err: e as Error });
   }
   sendQuietSummaries(deps).catch((e) => logger.error("quiet hours summary failed", { err: e as Error }));
 }, 60_000);

@@ -199,6 +199,7 @@ export type NotifyEvent =
   | "address.expired"
   | "message.blocked"
   | "message.reminder"
+  | "deadline.soon"
   | "forward.failed";
 
 export interface NotifyTarget {

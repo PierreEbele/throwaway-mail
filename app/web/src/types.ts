@@ -505,7 +505,7 @@ export interface Parcel {
 
 export interface AgendaItem {
   id: string;
-  kind: "event";
+  kind: "event" | "trial_end" | "renewal";
   status: "proposed" | "added" | "dismissed" | "cancelled";
   title: string;
   location: string | null;

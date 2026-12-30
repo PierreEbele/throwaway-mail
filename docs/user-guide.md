@@ -80,6 +80,10 @@ archive, delete.
   send one: _Add to the agenda_ puts them in your calendar feed. The sender's later changes and cancellation are followed;
   nothing is ever sent back to them. Under **Agenda → Calendar feed**, turn on a private address to subscribe to from Google
   Calendar, Apple Calendar or Thunderbird. Changes to a single date of a repeating event are not followed.
+- **Ends of trials and renewals** written in a mail ("your trial ends on 15 January", in English, French, German, Spanish or
+  Italian) are added to the **Agenda** by themselves; _Dismiss_ removes one. A reminder is sent three days before, at 9:00 in
+  the time zone of your quiet hours: change the delay, or turn it off, at the bottom of the page. A date that can be read two
+  ways (01/02/2027 in English) is left out, and so are newsletters that are not about a subscription.
 - **Trackers**: tracking pixels are removed and tracking parameters (`utm_*`, `fbclid`, `mc_eid`…) stripped from links
   before the mail is stored. The number removed is shown above the mail.
 - **Phishing warning**: a red banner appears when the sender's domain imitates the site's (`paypa1.com`,

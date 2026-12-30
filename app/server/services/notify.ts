@@ -19,6 +19,7 @@ export const NOTIFY_EVENTS = [
   "code.received",
   "leak.detected",
   "message.reminder",
+  "deadline.soon",
   "address.expiring",
   "address.burned",
   "system.alert",

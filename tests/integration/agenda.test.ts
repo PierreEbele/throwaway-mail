@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDomain, ingest, loginAs, makeTestApp, setupAdmin } from "../helpers.js";
+import { remindDeadlines } from "../../app/server/services/agenda.js";
 import { runRetention } from "../../app/server/services/retention.js";
 
 const DAY = 86400_000;
@@ -108,5 +109,51 @@ describe("agenda", () => {
     advance(40 * DAY);
     runRetention(t.deps);
     expect(t.deps.db.$client.prepare("select count(*) n from agenda_items").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("deadlines", () => {
+  const text = (body: string, from = "billing@club.example") =>
+    `From: ${from}\r\nSubject: Your account\r\nMessage-ID: <${Math.random()}@x>\r\nContent-Type: text/plain\r\n\r\n${body}\r\n`;
+
+  it("adds the end of a trial and reminds of it once, some days before", async () => {
+    const { t, user, a, items, advance } = await setup();
+    const sent: Array<{ event: string; data: Record<string, unknown> }> = [];
+    t.deps.fetch = (async (_url: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init!.body)));
+      return new Response("ok");
+    }) as typeof fetch;
+    await user.put("/v1/settings/notifications", {
+      quiet_hours: { enabled: false, start: "22:00", end: "07:00", tz: "Europe/Paris", summary: true },
+    });
+    await user.post("/v1/notify-targets", { kind: "webhook", name: "hook", url: "https://hook.example.org/x", events: ["deadline.soon"] });
+    const day = new Date(t.deps.now() + 10 * DAY).toISOString().slice(0, 10);
+    await ingest(t, a.email, text(`Your free trial ends on ${day}.`));
+    await ingest(t, a.email, text(`Reminder: your free trial ends on ${day}.`));
+    expect(await items()).toMatchObject([{ kind: "trial_end", day, status: "added", title: "Trial ends: Club" }]);
+
+    expect(remindDeadlines(t.deps)).toBe(0);
+    advance(5 * DAY);
+    expect(remindDeadlines(t.deps)).toBe(0);
+    advance(3 * DAY);
+    expect(remindDeadlines(t.deps)).toBe(1);
+    expect(remindDeadlines(t.deps)).toBe(0);
+    await expect.poll(() => sent.length).toBe(1);
+    expect(JSON.stringify(sent[0])).toContain(day);
+  });
+
+  it("keeps quiet about dismissed ones, and when reminders are off", async () => {
+    const { t, user, a, items, advance } = await setup();
+    const day = (n: number) => new Date(t.deps.now() + n * DAY).toISOString().slice(0, 10);
+    await ingest(t, a.email, text(`Your plan renews on ${day(3)}.`));
+    await ingest(t, a.email, text(`Your free trial ends on ${day(4)}.`));
+    const [first] = await items();
+    await user.patch(`/v1/agenda/${first.id}`, { status: "dismissed" });
+    expect((await user.put("/v1/agenda/reminder", { days: 0 })).status).toBe(200);
+    advance(2 * DAY);
+    expect(remindDeadlines(t.deps)).toBe(0);
+    expect((await user.put("/v1/agenda/reminder", { days: 7 })).json).toEqual({ reminder_days: 7 });
+    expect(remindDeadlines(t.deps)).toBe(1);
+    expect((await user.put("/v1/agenda/reminder", { days: 99 })).status).toBe(400);
   });
 });

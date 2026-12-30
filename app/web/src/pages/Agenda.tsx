@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { patch, post } from "../api";
+import { patch, post, put } from "../api";
 import type { AgendaItem } from "../types";
 import { Badge, CopyButton, EmptyState, ErrorText, PageHeader, Spinner, confirmAction, useToast } from "../components/ui";
 import { invalidate, useAgenda } from "../queries";
@@ -33,7 +33,9 @@ export function AgendaLine({ e, children }: { e: AgendaItem; children?: ReactNod
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div className="min-w-0 flex-1">
-        <p className={`font-medium break-words ${e.status === "cancelled" ? "line-through" : ""}`}>{e.title}</p>
+        <p className={`font-medium break-words ${e.status === "cancelled" ? "line-through" : ""}`}>
+          {e.kind === "trial_end" ? t.trialEnd(e.site_name) : e.kind === "renewal" ? t.renewal(e.site_name) : e.title}
+        </p>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           <time dateTime={e.day ?? new Date(e.starts_at).toISOString()}>{agendaDate(e)}</time>
           {e.recurring && ` · ${t.recurring}`}
@@ -99,6 +101,31 @@ function FeedCard({ token }: { token: string | null }) {
   );
 }
 
+function ReminderSelect({ days }: { days: number }) {
+  const t = useT().agenda;
+  const qc = useQueryClient();
+  const toast = useToast();
+  const set = useMutation({
+    mutationFn: (n: number) => put("/v1/agenda/reminder", { days: n }),
+    onSuccess: () => invalidate(qc, ["agenda"]),
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+  return (
+    <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+      {t.remind}
+      <select className="input w-auto" value={days} disabled={set.isPending} onChange={(e) => set.mutate(Number(e.target.value))}>
+        {[...new Set([0, 1, 2, 3, 5, 7, 14, days])]
+          .sort((a, b) => a - b)
+          .map((n) => (
+            <option key={n} value={n}>
+              {t.remindDays(n)}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}
+
 export function AgendaPage() {
   const t = useT().agenda;
   const q = useAgenda();
@@ -133,6 +160,7 @@ export function AgendaPage() {
           {t.showDismissed(dismissed)}
         </button>
       )}
+      {q.data && <ReminderSelect days={q.data.reminder_days} />}
       {q.data && <FeedCard token={q.data.feed_token} />}
     </>
   );

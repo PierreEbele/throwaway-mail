@@ -26,7 +26,7 @@ export function useAgenda(enabled = true) {
   return useQuery({
     queryKey: ["agenda"],
     enabled,
-    queryFn: () => get<{ feed_token: string | null; items: AgendaItem[] }>("/v1/agenda"),
+    queryFn: () => get<{ feed_token: string | null; reminder_days: number; items: AgendaItem[] }>("/v1/agenda"),
   });
 }
 

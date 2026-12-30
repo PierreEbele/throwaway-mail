@@ -37,6 +37,8 @@ export const users = sqliteTable("users", {
   noMailWarnMinutes: integer("no_mail_warn_minutes").notNull().default(15),
   /** Secret token of the calendar feed (null: off). */
   calendarToken: text("calendar_token").unique(),
+  /** Days before a deadline to send its reminder (0: none). */
+  deadlineReminderDays: integer("deadline_reminder_days").notNull().default(3),
   /** Ask for a passkey after the password (second factor without an authenticator app). */
   passkeySecondFactor: integer("passkey_second_factor", { mode: "boolean" }).notNull().default(false),
   /** New-address settings (JSON, see services/alias-format.ts): local-part format, default expiry and mail quota. */
@@ -786,7 +788,7 @@ export const parcels = sqliteTable(
   (t) => [uniqueIndex("parcels_user_number_uq").on(t.userId, t.number), index("parcels_message_idx").on(t.messageId)],
 );
 
-/** Dates found in the mail (services/agenda.ts): invitations. */
+/** Dates found in the mail (services/agenda.ts): invitations, ends of trials, renewals. */
 export const agendaItems = sqliteTable(
   "agenda_items",
   {
@@ -799,8 +801,8 @@ export const agendaItems = sqliteTable(
       .references(() => addresses.id, { onDelete: "cascade" }),
     /** Last mail about it. */
     messageId: text("message_id").references(() => messages.id, { onDelete: "set null" }),
-    kind: text("kind", { enum: ["event"] }).notNull(),
-    /** What makes it unique for its address: the UID of an invitation. */
+    kind: text("kind", { enum: ["event", "trial_end", "renewal"] }).notNull(),
+    /** What makes it unique for its address: the UID of an invitation, or the day of a deadline. */
     uid: text("uid").notNull(),
     /** Only the same sender may change or cancel it. */
     sender: text("sender"),
@@ -816,6 +818,8 @@ export const agendaItems = sqliteTable(
     sequence: integer("sequence").notNull().default(0),
     /** "added": in the calendar feed. */
     status: text("status", { enum: ["proposed", "added", "dismissed", "cancelled"] }).notNull(),
+    /** When the reminder of a deadline was sent. */
+    remindedAt: integer("reminded_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
