@@ -25,7 +25,7 @@ import { listed, looksLikeLeak, parseList, senderDomain } from "../../lib/sender
 import { boundedInput, runParser } from "../../parser/index.js";
 import { unsubscribeCandidates } from "../../parser/unsubscribe.js";
 import { pauseExpired } from "../reminders.js";
-import { deliverToPaperless, pickRoute } from "../paperless.js";
+import { addressFiling, deliverToPaperless } from "../paperless.js";
 import { handleReply, REVERSE_LOCAL_RE } from "../replies.js";
 import { authResult } from "./auth.js";
 import { afterStore, emitBlocked, recordLeak, rejectLockedLeak } from "./effects.js";
@@ -227,7 +227,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     return { action: "reject", reason: "sender_not_site" };
   }
   // Catch-all mail kept for nobody and quarantined mail are not filed.
-  const paperless = !preservedForward && !effect.quarantine && !!pickRoute(deps.config, rcpt.full);
+  const paperless = !preservedForward && !effect.quarantine && !!addressFiling(deps, address, rcpt.full);
   const kept = attachmentRows(deps, id, email.attachments, now);
   deps.db.transaction((tx) => {
     tx.insert(messages)

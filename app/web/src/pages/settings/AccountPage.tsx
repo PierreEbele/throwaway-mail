@@ -14,6 +14,7 @@ import { PushTargetsCard } from "./PushTargetsCard";
 import { QuietHoursCard } from "./QuietHoursCard";
 import { SmtpPasswordsCard } from "./SmtpPasswordsCard";
 import { AddressSettingsCard } from "./AddressSettingsCard";
+import { PaperlessCard } from "./PaperlessCard";
 import { LanguageCard } from "./LanguageCard";
 import { useT } from "../../i18n";
 
@@ -40,6 +41,7 @@ export function AccountPage() {
       <PushTargetsCard />
       <QuietHoursCard />
       <SmtpPasswordsCard />
+      <PaperlessCard />
       <DirectoriesCard />
       <PanicCard />
       <BackupCard />

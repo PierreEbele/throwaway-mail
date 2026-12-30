@@ -1,15 +1,16 @@
 import PostalMime, { type Attachment, type Email } from "postal-mime";
 import { asc, eq, lte } from "drizzle-orm";
 import type { Deps } from "../context.js";
-import type { Config } from "../config.js";
-import { messages, paperlessOutbox, type Message } from "../db/schema.js";
+import { addresses, messages, paperlessAccounts, paperlessAddresses, paperlessOutbox, type Message } from "../db/schema.js";
+import { decryptSecret } from "../lib/secrets.js";
 import type { PaperlessRoute } from "./paperless-routes.js";
+import { getState } from "./state.js";
 import { emitForwardFailed } from "./ingest/effects.js";
 import { backoffMs } from "./webhooks.js";
 
 /**
- * Files mail sent to chosen addresses into Paperless-ngx (PAPERLESS_URL, PAPERLESS_ROUTES): the mail itself, its
- * attachments, or both. The original message waits in paperless_outbox only until Paperless accepted every part (at
+ * Files mail sent to chosen addresses into Paperless-ngx: the mail itself, its attachments, or both. The addresses come
+ * from PAPERLESS_ROUTES, or from the app's own settings with each user's token. The original message waits in paperless_outbox only until Paperless accepted every part (at
  * most GIVE_UP_MS), so nothing is lost while Paperless is down and nothing is kept afterwards.
  */
 
@@ -23,10 +24,53 @@ const MAX_PARTS = 50;
 /** Never documents: signatures, invitations, contact cards. */
 const SKIPPED_TYPES = /^(application\/(pgp-|pkcs7-|x-pkcs7-|pgp$|ics$)|text\/(calendar|x-?vcard|vcard)|message\/(delivery|disposition)-)/i;
 
-/** The route of an address, or null when its mail is not filed. */
-export function pickRoute(config: Pick<Config, "PAPERLESS_URL" | "DEMO_MODE" | "paperlessRoutes">, address: string): PaperlessRoute | null {
-  if (!config.PAPERLESS_URL || config.DEMO_MODE) return null;
-  return config.paperlessRoutes.find((r) => r.address === address.toLowerCase()) ?? null;
+/** How a mail is filed: with whose token, which tags, and what is sent. */
+export type Filing = Pick<PaperlessRoute, "token" | "tags" | "content">;
+
+/** Paperless server: PAPERLESS_URL, else the one an admin entered in the app. */
+export function paperlessUrl(deps: Pick<Deps, "config" | "db">): string | null {
+  if (deps.config.DEMO_MODE) return null;
+  return (deps.config.PAPERLESS_URL ?? getState<{ url: string }>(deps, "paperless")?.url ?? null)?.replace(/\/+$/, "") ?? null;
+}
+
+/** The user's own token, or null when they did not connect Paperless (or APP_SECRET changed since). */
+export function accountToken(deps: Pick<Deps, "config" | "db">, userId: string): string | null {
+  if (!deps.config.APP_SECRET) return null;
+  const row = deps.db.select().from(paperlessAccounts).where(eq(paperlessAccounts.userId, userId)).get();
+  if (!row) return null;
+  try {
+    return decryptSecret(deps.config.APP_SECRET, row.tokenEnc);
+  } catch {
+    return null;
+  }
+}
+
+const envRoute = (deps: Pick<Deps, "config">, email: string) =>
+  deps.config.paperlessRoutes.find((r) => r.address === email.toLowerCase()) ?? null;
+
+/** How the mail of an address is filed, or null when it is not. */
+export function addressFiling(deps: Pick<Deps, "config" | "db">, address: { id: string; userId: string }, email: string): Filing | null {
+  if (!paperlessUrl(deps)) return null;
+  const fromEnv = envRoute(deps, email);
+  if (fromEnv) return fromEnv;
+  const row = deps.db.select().from(paperlessAddresses).where(eq(paperlessAddresses.addressId, address.id)).get();
+  const token = row && accountToken(deps, address.userId);
+  return token ? { token, tags: JSON.parse(row.tagsJson) as number[], content: row.content } : null;
+}
+
+/** Which of the user's addresses are filed: e-mails from PAPERLESS_ROUTES (any owner), and ids chosen in the app. */
+export function filedAddresses(deps: Pick<Deps, "config" | "db">, userId: string): { emails: string[]; ids: string[] } {
+  if (!paperlessUrl(deps)) return { emails: [], ids: [] };
+  const ids = accountToken(deps, userId)
+    ? deps.db
+        .select({ id: paperlessAddresses.addressId })
+        .from(paperlessAddresses)
+        .innerJoin(addresses, eq(addresses.id, paperlessAddresses.addressId))
+        .where(eq(addresses.userId, userId))
+        .all()
+        .map((x) => x.id)
+    : [];
+  return { emails: deps.config.paperlessRoutes.map((x) => x.address), ids };
 }
 
 const sizeOf = (a: Attachment) => (typeof a.content === "string" ? Buffer.byteLength(a.content) : a.content.byteLength);
@@ -45,7 +89,7 @@ export interface Part {
 }
 
 /** What is sent for one mail, always in the same order (paperless_outbox.done counts the parts already sent). */
-export function mailParts(raw: Uint8Array, email: Email, content: PaperlessRoute["content"]): Part[] {
+export function mailParts(raw: Uint8Array, email: Email, content: Filing["content"]): Part[] {
   const subject = email.subject?.replace(/\s+/g, " ").trim().slice(0, 120) || "Mail";
   const safe = (name: string) => name.replace(/[\p{Cc}\p{Cf}\p{Cs}\\/:*?"<>|]/gu, "_").slice(-150);
   const parts: Part[] = [];
@@ -72,12 +116,12 @@ class PaperlessError extends Error {
   }
 }
 
-async function upload(deps: Deps, route: PaperlessRoute, part: Part): Promise<void> {
+async function upload(deps: Deps, route: Filing, part: Part): Promise<void> {
   const form = new FormData();
   form.set("document", new Blob([part.content as Uint8Array<ArrayBuffer>]), part.filename);
   if (part.title) form.set("title", part.title);
   for (const t of route.tags) form.append("tags", String(t));
-  const res = await deps.fetch(`${deps.config.PAPERLESS_URL!.replace(/\/$/, "")}/api/documents/post_document/`, {
+  const res = await deps.fetch(`${paperlessUrl(deps)}/api/documents/post_document/`, {
     method: "POST",
     headers: { authorization: `Token ${route.token}`, accept: "application/json" },
     body: form,
@@ -112,9 +156,9 @@ export async function deliverToPaperless(deps: Deps, messageId: string): Promise
     });
     deps.bus.publish(msg.userId, { type: "address.updated", address_id: msg.addressId });
   };
-  const route = pickRoute(deps.config, msg.envelopeTo);
+  const route = addressFiling(deps, { id: msg.addressId, userId: msg.userId }, msg.envelopeTo);
   if (!route) {
-    finish("failed", "This address is no longer in PAPERLESS_ROUTES");
+    finish("failed", "This address is no longer filed in Paperless");
     return true;
   }
   let done = row.done;

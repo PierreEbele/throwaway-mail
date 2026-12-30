@@ -6,7 +6,7 @@ import { badRequest } from "../lib/errors.js";
 import { addressOut } from "../services/serialize.js";
 import { categoryByName, checkCategory } from "../services/categories.js";
 import { domainOf, repliesUnavailableReason } from "../services/replies.js";
-import { pickRoute } from "../services/paperless.js";
+import { filedAddresses } from "../services/paperless.js";
 import { noMailWarning } from "../services/sites.js";
 import { mailMatches } from "../services/search.js";
 import {
@@ -126,6 +126,7 @@ export function registerAddresses(r: ApiRouter) {
     (c, { query }) => {
       const d = c.get("deps");
       const user = c.get("user")!;
+      const filed = filedAddresses(d, user.id);
       const conds: SQL[] = [eq(addresses.userId, user.id), eq(addresses.isUnassigned, false)];
       const scoped = c.get("apiScope")?.addressIds;
       if (scoped) conds.push(inArray(addresses.id, [...scoped]));
@@ -150,9 +151,12 @@ export function registerAddresses(r: ApiRouter) {
       if (query.since_hours) conds.push(gt(addresses.lastMessageAt, d.now() - query.since_hours * 3600_000));
       if (query.leak) conds.push(isNotNull(addresses.leakAt));
       if (query.paperless) {
-        const routed = d.config.paperlessRoutes.map((x) => x.address).filter((x) => pickRoute(d.config, x));
         const email = sql`${addresses.localPart} || '@' || ${domains.name}`;
-        conds.push(query.paperless === "true" ? inArray(email, routed) : notInArray(email, routed));
+        conds.push(
+          query.paperless === "true"
+            ? or(inArray(email, filed.emails), inArray(addresses.id, filed.ids))!
+            : and(notInArray(email, filed.emails), notInArray(addresses.id, filed.ids))!,
+        );
       }
       if (query.hide_hidden === "true") {
         conds.push(
@@ -193,7 +197,7 @@ export function registerAddresses(r: ApiRouter) {
       return c.json({
         addresses: rows.map((x) => ({
           ...addressOut(x.a, x.domain, cnt.get(x.a.id)),
-          paperless: !!pickRoute(d.config, `${x.a.localPart}@${x.domain}`),
+          paperless: filed.ids.includes(x.a.id) || filed.emails.includes(`${x.a.localPart}@${x.domain}`),
           no_mail_warning: noMailWarning(x.a, cnt.get(x.a.id)?.total ?? 0, now, user.noMailWarnMinutes),
         })),
       });

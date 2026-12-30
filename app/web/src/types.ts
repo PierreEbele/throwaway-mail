@@ -461,3 +461,23 @@ export interface UnsubscribeOffer {
   mailto: string | null;
   label: string | null;
 }
+
+export type PaperlessContent = "attachments" | "mail" | "both";
+export interface PaperlessSettings {
+  /** A server is set, by PAPERLESS_URL or by an admin. */
+  available: boolean;
+  /** Admins only. */
+  url: string | null;
+  url_locked: boolean;
+  can_store_token: boolean;
+  connected: boolean;
+  addresses: Array<{
+    address_id: string;
+    email: string;
+    site_name: string;
+    tags: number[];
+    content: PaperlessContent;
+    /** From PAPERLESS_ROUTES: cannot be changed in the app. */
+    locked: boolean;
+  }>;
+}

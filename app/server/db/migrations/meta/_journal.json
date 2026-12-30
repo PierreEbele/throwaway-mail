@@ -78,6 +78,13 @@
       "when": 1798628548822,
       "tag": "0010_paperless_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798635520373,
+      "tag": "0011_paperless_settings",
+      "breakpoints": true
     }
   ]
 }

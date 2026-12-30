@@ -44,6 +44,7 @@ import { registerReliability } from "./routes/reliability.js";
 import { registerRules } from "./routes/rules.js";
 import { registerForwarding } from "./routes/forwarding.js";
 import { registerQuarantine } from "./routes/quarantine.js";
+import { registerPaperless } from "./routes/paperless.js";
 import { registerDeliveries } from "./routes/deliveries.js";
 import { registerShares } from "./routes/shares.js";
 import { metrics, renderPrometheus } from "./services/metrics.js";
@@ -181,6 +182,7 @@ export function createApp(deps: Deps) {
   registerReliability(api);
   registerRules(api);
   registerQuarantine(api);
+  registerPaperless(api);
   registerDeliveries(api);
   registerShares(api);
   registerAdmin(api);

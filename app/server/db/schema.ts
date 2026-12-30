@@ -753,6 +753,25 @@ export const paperlessOutbox = sqliteTable(
   (t) => [index("paperless_outbox_due_idx").on(t.nextAttemptAt)],
 );
 
+/** A user's own Paperless-ngx token, entered in the app (encrypted with APP_SECRET). */
+export const paperlessAccounts = sqliteTable("paperless_accounts", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenEnc: text("token_enc").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/** Addresses whose mail is filed in Paperless-ngx with their owner's token (PAPERLESS_ROUTES comes first). */
+export const paperlessAddresses = sqliteTable("paperless_addresses", {
+  addressId: text("address_id")
+    .primaryKey()
+    .references(() => addresses.id, { onDelete: "cascade" }),
+  /** JSON array of Paperless tag ids. */
+  tagsJson: text("tags_json").notNull(),
+  content: text("content", { enum: ["attachments", "mail", "both"] }).notNull(),
+});
+
 /** Attachments kept for download, only when ATTACHMENTS_KEEP_DAYS is set. */
 export const messageAttachments = sqliteTable(
   "message_attachments",
