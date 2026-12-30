@@ -4,6 +4,7 @@ import { addresses, domains, users, type Address, type User } from "../db/schema
 import { addressSettings } from "./alias-format.js";
 import { replaceAddress } from "./addresses.js";
 import { notify } from "./notify.js";
+import { addressUrl } from "../lib/links.js";
 
 const DAY = 86400_000;
 
@@ -52,7 +53,7 @@ export function rotateAddress(deps: Deps, user: User, old: Address, graceDays: n
     type: "address.rotated",
     title: `${old.siteName}: address rotated`,
     body: `Update your account on ${old.siteName} to ${newEmail}.${tail}`,
-    url: `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${a.id}`,
+    url: addressUrl(deps, a.id),
     data: {
       address_id: a.id,
       address: newEmail,

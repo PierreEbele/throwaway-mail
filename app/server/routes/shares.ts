@@ -38,6 +38,7 @@ import { setState } from "../services/state.js";
 import { vapidKeys } from "../services/webpush.js";
 import { OutboundUrlError, checkOutboundUrl } from "../lib/outbound.js";
 import { textPreview } from "../lib/preview.js";
+import { appUrl } from "../lib/links.js";
 
 /** Push subscriptions a share accepts (one per visitor browser). */
 const MAX_SUBSCRIPTIONS = 200;
@@ -67,7 +68,7 @@ function shareOut(d: Deps, s: Share) {
     id: s.id,
     name: s.name,
     token: s.token,
-    url: `${d.config.APP_URL.replace(/\/$/, "")}/s#${s.token}`,
+    url: `${appUrl(d)}/s#${s.token}`,
     category_id: s.categoryId,
     domain_id: s.domainId,
     domain: s.domainId ? (d.db.select({ name: domains.name }).from(domains).where(eq(domains.id, s.domainId)).get()?.name ?? null) : null,

@@ -7,6 +7,7 @@ import { badRequest, notFound } from "../lib/errors.js";
 import { buildIcs } from "../lib/ics.js";
 import { isAhead } from "../services/agenda.js";
 import type { Deps } from "../context.js";
+import { addressUrl } from "../lib/links.js";
 
 const rowsOf = (d: Deps, userId: string) =>
   d.db
@@ -144,12 +145,11 @@ export function registerAgenda(r: ApiRouter) {
           .where(and(eq(users.calendarToken, m[1]!), eq(users.disabled, false)))
           .get();
       if (!user) throw notFound("Feed");
-      const base = d.config.APP_URL.replace(/\/$/, "");
       const events = rowsOf(d, user.id)
         .filter(({ e }) => e.status === "added")
         .map(({ e, site }) => ({
           ...e,
-          url: `${base}/addresses/${e.addressId}${e.messageId ? `?message=${e.messageId}` : ""}`,
+          url: addressUrl(d, e.addressId, e.messageId),
           description: [site, e.sender].filter(Boolean).join(" · "),
         }));
       c.header("cache-control", "private, max-age=300");

@@ -13,6 +13,7 @@ import { pushPayload, webPushRequest } from "./webpush.js";
 import { render, serviceRequest, type Rendered } from "./notify-format.js";
 import { relaySettings } from "./replies.js";
 import { relayTransport } from "./transport.js";
+import { addressUrl, appUrl } from "../lib/links.js";
 
 export const NOTIFY_EVENTS = [
   "message.received",
@@ -226,7 +227,7 @@ export async function sendQuietSummaries(deps: Deps): Promise<number> {
           type: "message.received",
           title: `${count} ${what}${count === 1 ? "" : "s"} during quiet hours`,
           body: siteList(mine.map((h) => h.site)) || "Open the app to see them.",
-          url: deps.config.APP_URL.replace(/\/$/, "") + "/",
+          url: appUrl(deps) + "/",
           data: { count },
         }),
       );
@@ -371,7 +372,7 @@ export function notifyAdmins(deps: Deps, e: Omit<NotifyEvent, "type">): Promise<
 /** Turns live address events into address.created / address.deleted notifications (webhooks for automation). */
 export function relayAddressEvents(deps: Deps, userId: string, e: AppEvent) {
   if ((e.type !== "address.created" && e.type !== "address.deleted") || !e.address_id) return;
-  const link = `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${e.address_id}`;
+  const link = addressUrl(deps, e.address_id);
   if (e.type === "address.deleted") {
     void notify(deps, userId, {
       type: "address.deleted",

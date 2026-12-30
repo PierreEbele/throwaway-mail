@@ -6,6 +6,7 @@ import type { SmtpSettings } from "./mailbox/types.js";
 import { metrics } from "./metrics.js";
 import { notifyAdmins } from "./notify.js";
 import { getState, setState } from "./state.js";
+import { appUrl } from "../lib/links.js";
 
 /**
  * End-to-end probe: every `interval_minutes` a test mail is sent through PROBE_SMTP_URL to an address of this
@@ -117,7 +118,7 @@ async function fail(deps: Deps, s: ProbeState, error: string, now: number): Prom
     await notifyAdmins(deps, {
       title: "Mail delivery probe failed",
       body: error,
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/admin`,
+      url: `${appUrl(deps)}/admin`,
     });
   }
   return "failed";

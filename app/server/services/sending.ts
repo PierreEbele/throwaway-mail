@@ -9,6 +9,7 @@ import { SmtpError } from "./mailbox/types.js";
 import { REVERSE_LOCAL_RE, contactFor, displayName, field, join, outboundFor, split, type Field } from "./replies.js";
 import { audit } from "./audit.js";
 import { notify } from "./notify.js";
+import { addressUrl } from "../lib/links.js";
 
 /**
  * New mail sent from an alias (SMTP submission server, compose dialog, API). The From header must be one of the
@@ -201,7 +202,7 @@ export async function sendFromAlias(
     type: "message.sent",
     title: `Sent from ${address.siteName}`,
     body: `${aliasEmail} → ${recipients.join(", ")}`,
-    url: `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${address.id}`,
+    url: addressUrl(deps, address.id),
     data: {
       address_id: address.id,
       address: aliasEmail,

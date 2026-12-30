@@ -2,6 +2,7 @@ import { and, eq, gt, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import type { Deps } from "../context.js";
 import { addresses, domains } from "../db/schema.js";
 import { notify } from "./notify.js";
+import { addressUrl } from "../lib/links.js";
 
 export const EXPIRY_WARNING_MS = 24 * 3600_000;
 
@@ -42,7 +43,7 @@ export function pauseExpired(deps: Deps, addressId?: string): number {
       type: "address.expired",
       title: `${r.siteName}: address expired`,
       body: `${r.localPart}@${r.domain} expired and now rejects mail.`,
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${r.id}`,
+      url: addressUrl(deps, r.id),
       data: { address_id: r.id, address: `${r.localPart}@${r.domain}`, site: r.siteName, expires_at: r.expiresAt },
     }).catch(() => {});
   }
@@ -74,7 +75,7 @@ export function runExpiryReminders(deps: Deps): number {
       type: "address.expiring",
       title: `${a.siteName}: address expires in ${hours} h`,
       body: `${a.localPart}@${domain} will stop accepting mail. Open the app to extend it.`,
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${a.id}`,
+      url: addressUrl(deps, a.id),
       data: { address_id: a.id, address: `${a.localPart}@${domain}`, site: a.siteName, expires_at: a.expiresAt },
     }).catch(() => {});
   }

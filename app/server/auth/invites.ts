@@ -3,6 +3,7 @@ import type { Deps } from "../context.js";
 import { invites, users, type User } from "../db/schema.js";
 import { newId, randomToken, sha256 } from "../lib/crypto.js";
 import { conflict } from "../lib/errors.js";
+import { appUrl } from "../lib/links.js";
 
 export const INVITE_TTL_MS = 7 * 86400_000;
 
@@ -73,5 +74,5 @@ export function validInvite(deps: Deps, token: string): Invite | null {
 }
 
 export function inviteUrl(deps: Deps, token: string) {
-  return `${deps.config.APP_URL.replace(/\/$/, "")}/invite/${token}`;
+  return `${appUrl(deps)}/invite/${token}`;
 }

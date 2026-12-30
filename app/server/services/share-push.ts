@@ -5,6 +5,7 @@ import { safeFetchNoRedirect } from "../lib/outbound.js";
 import { parseList } from "../lib/senders.js";
 import { shareIsLive, sharesCovering, sharingEnabled } from "./share-access.js";
 import { webPushRequestFor } from "./webpush.js";
+import { appUrl } from "../lib/links.js";
 
 /**
  * Web Push to the visitors of every live share that includes this address and asked to be told (all mail, or only
@@ -20,7 +21,7 @@ export async function notifyShareVisitors(
   const now = deps.now();
   // A single-use share tells about mail up to its code, not about what comes after.
   const list = sharesCovering(deps, address).filter((s) => shareIsLive(s, now) && (s.usedAt === null || m.at <= s.usedAt));
-  const base = deps.config.APP_URL.replace(/\/$/, "");
+  const base = appUrl(deps);
   const jobs: Promise<void>[] = [];
   for (const s of list) {
     const subs = deps.db.select().from(shareSubscriptions).where(eq(shareSubscriptions.shareId, s.id)).all();

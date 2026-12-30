@@ -3,6 +3,7 @@ import type { Deps } from "../../context.js";
 import { destinations, domainMailboxes, domains, type Destination } from "../../db/schema.js";
 import { randomToken, sha256 } from "../../lib/crypto.js";
 import { smtpSettings } from "./settings.js";
+import { appUrl } from "../../lib/links.js";
 
 /** How long an e-mailed verification link stays valid. */
 export const VERIFY_TTL_MS = 48 * 3600_000;
@@ -60,7 +61,7 @@ export async function sendAppVerification(deps: Deps, d: Destination): Promise<D
   } else {
     const m = sender.mailbox;
     const from = m.smtpFrom ?? (m.imapUser.includes("@") ? m.imapUser : `noreply@${sender.name}`);
-    const link = `${deps.config.APP_URL.replace(/\/$/, "")}/v1/destinations/verify/${token}`;
+    const link = `${appUrl(deps)}/v1/destinations/verify/${token}`;
     try {
       const raw = Buffer.from(verificationMail(from, d.email, link, deps.now()), "utf8");
       await deps.mail.smtp.send(smtpSettings(deps, m)!, { from, to: [d.email] }, raw);

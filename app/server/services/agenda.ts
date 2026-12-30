@@ -7,6 +7,7 @@ import { dayIn, parseIcs, zonedToUtc } from "../lib/ics.js";
 import { bodyText } from "../parser/index.js";
 import { extractDeadlines } from "../parser/deadlines.js";
 import { notify, quietHoursOf } from "./notify.js";
+import { addressUrl, appUrl } from "../lib/links.js";
 
 const DAY = 86400_000;
 const MAX_ICS_BYTES = 256 * 1024;
@@ -153,7 +154,7 @@ export function remindDeadlines(deps: Deps): number {
       type: "deadline.soon",
       title: e.title,
       body: `${left === 0 ? "Today" : left === 1 ? "Tomorrow" : `In ${left} days`} (${e.day})`,
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/${e.messageId ? `addresses/${e.addressId}?message=${e.messageId}` : "agenda"}`,
+      url: e.messageId ? addressUrl(deps, e.addressId, e.messageId) : `${appUrl(deps)}/agenda`,
       data: {
         address_id: e.addressId,
         address: `${local}@${domain}`,

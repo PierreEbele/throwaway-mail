@@ -2,6 +2,7 @@ import { and, eq, isNotNull, lte } from "drizzle-orm";
 import type { Deps } from "../context.js";
 import { addresses, messages } from "../db/schema.js";
 import { notify } from "./notify.js";
+import { addressUrl } from "../lib/links.js";
 
 /** A mail can be put off for this long at most. */
 export const MAX_SNOOZE_MS = 366 * 86400_000;
@@ -22,7 +23,7 @@ export function wakeSnoozed(deps: Deps): number {
       type: "message.reminder",
       title: `Reminder: ${m.subject ?? "(no subject)"}`,
       body: `${m.a.siteName} · ${m.from ?? "?"}`,
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${m.a.id}?message=${m.id}`,
+      url: addressUrl(deps, m.a.id, m.id),
       data: { address_id: m.a.id, address: m.to, site: m.a.siteName, message_id: m.id, from: m.from, subject: m.subject },
     }).catch(() => {});
   }

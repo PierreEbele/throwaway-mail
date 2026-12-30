@@ -7,6 +7,7 @@ import { notify } from "../notify.js";
 import { useUpShares } from "../share-access.js";
 import { notifyShareVisitors } from "../share-push.js";
 import { textPreview } from "../../lib/preview.js";
+import { addressUrl } from "../../lib/links.js";
 
 type Db = Pick<Deps["db"], "insert" | "update">;
 
@@ -25,7 +26,7 @@ export function recordLeak(db: Db, address: Address, sender: string, at: number)
     .run();
 }
 
-export const addressLink = (deps: Deps, address: Address) => `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${address.id}`;
+export const addressLink = (deps: Deps, address: Address) => addressUrl(deps, address.id);
 
 export interface StoredMail {
   address: Address;

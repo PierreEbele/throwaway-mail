@@ -8,6 +8,7 @@ import { notifyAdmins } from "../notify.js";
 import { getState, setState } from "../state.js";
 import { encryptBackup } from "./crypto.js";
 import { S3Store } from "./s3.js";
+import { appUrl } from "../../lib/links.js";
 
 export interface BackupStatus {
   /** Last run, successful or not. */
@@ -155,7 +156,7 @@ export async function scheduledBackup(deps: Deps): Promise<BackupStatus> {
     await notifyAdmins(deps, {
       title: "Backup failed",
       body: s.last_error ?? "unknown error",
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/admin`,
+      url: `${appUrl(deps)}/admin`,
     });
   }
   return s;

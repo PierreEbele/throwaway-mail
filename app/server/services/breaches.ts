@@ -6,6 +6,7 @@ import { newId } from "../lib/crypto.js";
 import { readCapped, safeFetchNoRedirect } from "../lib/outbound.js";
 import { baseDomain, hostOf } from "../lib/senders.js";
 import { notify } from "./notify.js";
+import { addressUrl } from "../lib/links.js";
 
 const API = "https://haveibeenpwned.com/api/v3";
 /** The lowest paid plan allows 10 requests a minute. */
@@ -145,7 +146,7 @@ export async function checkBreaches(deps: Deps, pauseMs = PAUSE_MS): Promise<{ f
       type: "breach.found",
       title: `Data breach: ${breach.Title}`,
       body: `${breach.BreachDate}. ${confirmed ? "Found in it" : "May be in it"}: ${emails.slice(0, 3).join(", ")}${emails.length > 3 ? `, and ${emails.length - 3} more` : ""}`,
-      url: `${deps.config.APP_URL.replace(/\/$/, "")}/addresses/${first!.a.id}`,
+      url: addressUrl(deps, first!.a.id),
       data: {
         address_id: first!.a.id,
         address: emails[0],

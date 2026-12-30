@@ -6,6 +6,7 @@ import { randomString } from "../lib/crypto.js";
 import { notFound } from "../lib/errors.js";
 import { addressOut, itemsOut } from "../services/serialize.js";
 import { ownedAddress } from "../services/addresses.js";
+import { appUrl } from "../lib/links.js";
 
 const esc = (s: string) => s.replace(/[<>&'"]/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[ch]!);
 
@@ -74,7 +75,7 @@ export function registerFeeds(r: ApiRouter) {
             )
             .all()
         : [];
-      const base = d.config.APP_URL.replace(/\/$/, "");
+      const base = appUrl(d);
       const entries = msgs.map((x) => {
         const ex = itemsOut(items.filter((i) => i.messageId === x.id));
         return {
