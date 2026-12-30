@@ -374,6 +374,7 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
         messageId: id,
         subject: email.subject ?? null,
         text: body.text ?? null,
+        html: body.html ?? null,
         sender: senderAddr,
         bulk: list.bulk,
       });

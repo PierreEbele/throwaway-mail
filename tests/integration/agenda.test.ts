@@ -142,6 +142,14 @@ describe("deadlines", () => {
     expect(JSON.stringify(sent[0])).toContain(day);
   });
 
+  it("reads mail that only has an HTML part", async () => {
+    const { t, a, items } = await setup();
+    const day = new Date(t.deps.now() + 10 * DAY).toISOString().slice(0, 10);
+    const html = `<table><tr><td>Next billing date</td></tr><tr><td><b>${day}</b></td></tr></table>`;
+    await ingest(t, a.email, text(html).replace("text/plain", "text/html"));
+    expect(await items()).toMatchObject([{ kind: "renewal", day }]);
+  });
+
   it("keeps quiet about dismissed ones, and when reminders are off", async () => {
     const { t, user, a, items, advance } = await setup();
     const day = (n: number) => new Date(t.deps.now() + n * DAY).toISOString().slice(0, 10);

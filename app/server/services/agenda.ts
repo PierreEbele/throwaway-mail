@@ -4,6 +4,7 @@ import type { Deps } from "../context.js";
 import { addresses, agendaItems, domains, users, type Address, type AgendaItem } from "../db/schema.js";
 import { newId } from "../lib/crypto.js";
 import { dayIn, parseIcs, zonedToUtc } from "../lib/ics.js";
+import { bodyText } from "../parser/index.js";
 import { extractDeadlines } from "../parser/deadlines.js";
 import { notify, quietHoursOf } from "./notify.js";
 
@@ -84,12 +85,20 @@ const DEADLINE_TITLES = { trial_end: "Trial ends", renewal: "Subscription renews
 /** Remembers the end of a trial or the next renewal found in a stored mail. No confirmation needed: it can be dismissed. */
 export function recordDeadlines(
   deps: Deps,
-  m: { address: Address; messageId: string; subject: string | null; text: string | null; sender: string | null; bulk: boolean },
+  m: {
+    address: Address;
+    messageId: string;
+    subject: string | null;
+    text: string | null;
+    html: string | null;
+    sender: string | null;
+    bulk: boolean;
+  },
 ): void {
   const { userId } = m.address;
   const now = deps.now();
   const today = dayIn(now, userZone(deps, userId));
-  for (const { kind, day } of extractDeadlines({ subject: m.subject, text: m.text ?? "", bulk: m.bulk, today })) {
+  for (const { kind, day } of extractDeadlines({ subject: m.subject, text: bodyText(m), bulk: m.bulk, today })) {
     deps.db
       .insert(agendaItems)
       .values({
