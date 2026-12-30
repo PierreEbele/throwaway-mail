@@ -1,6 +1,6 @@
 {
   "name": "throwaway-mail",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "private": true,
   "description": "Self-hosted disposable e-mail addresses on Cloudflare Email Routing, with code extraction, forwarding and a web UI",
   "license": "MIT",
