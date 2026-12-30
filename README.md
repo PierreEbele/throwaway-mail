@@ -33,6 +33,9 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
 - Categories with drag and drop, auto-sort keywords, hidden categories and per-category retention
 - Pins, multi-select, quick filters, smart folders, full-text search, keyboard shortcuts
 - Tracker removal, phishing warnings, one-click unsubscribe, newsletter blocking
+- Later: put a mail off, it comes back unread with a reminder
+- Parcels found in the mail, with a link to the carrier's tracking page
+- Agenda: invitations, ends of free trials and subscription renewals, with reminders and a private calendar feed
 - Weekly digest, per-address statistics, private RSS / JSON feeds
 
 **Privacy**
@@ -41,6 +44,7 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
   addresses for that site skip the domain; optional random or rotating domain choice; "no mail yet" warning
 - Leak detection when an address receives mail from another sender than its site, with history and one-click
   replacement of the address
+- Optional daily check of public data breaches (Have I Been Pwned)
 - Site lock and per-address sender blocking
 - Forwarding to one or several verified mailboxes, optionally PGP-encrypted
 - Reply from the alias: answers go out from the disposable address, your real one stays hidden (needs outbound SMTP)
@@ -54,7 +58,7 @@ app polls a catch-all mailbox of any provider over IMAP and forwards over SMTP. 
   signed webhooks with retries and a delivery log (n8n, Zapier, Home Assistant). Per channel: events, addresses or categories,
   codes only, priority and sound per event, custom texts with variables, grouping of close mails; per address or category:
   muted or chosen channels; a rule action to notify a channel; quiet hours; share visitors can get Web Push too
-- [Paperless-ngx](docs/configuration.md#paperless-ngx): mail sent to an address you choose is filed there, with its attachments
+- [Paperless-ngx](docs/configuration.md#paperless-ngx): mail sent to an address you choose is filed there, with its attachments; a rule can file mail too
 - Send new mail from any alias: compose dialog, API, or any mail client through the optional SMTP submission server
 - Firefox and Chrome extension ([Aliasfill](https://github.com/PierreEbele/Aliasfill)): fills sign-up forms with a fresh address and pastes the code
 - Bitwarden / Vaultwarden username generator (SimpleLogin and addy.io compatible API)
