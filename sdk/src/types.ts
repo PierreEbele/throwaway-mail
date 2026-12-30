@@ -421,3 +421,49 @@ export interface AddressSettings {
   /** Applied to new addresses created without max_messages; null = unlimited. */
   default_max_messages: number | null;
 }
+
+export interface Parcel {
+  id: string;
+  carrier: string;
+  number: string;
+  /** The carrier's tracking page; null when the carrier is not known. */
+  url: string | null;
+  address_id: string;
+  site_name: string;
+  /** Last mail about it (null: deleted since). */
+  message_id: string | null;
+  subject: string | null;
+  first_at: number;
+  last_at: number;
+  delivered_at: number | null;
+}
+
+export interface AgendaItem {
+  id: string;
+  kind: "event" | "trial_end" | "renewal";
+  status: "proposed" | "added" | "dismissed" | "cancelled";
+  title: string;
+  location: string | null;
+  starts_at: number;
+  ends_at: number | null;
+  /** YYYY-MM-DD of an all-day entry. */
+  day: string | null;
+  recurring: boolean;
+  sender: string | null;
+  address_id: string;
+  site_name: string;
+  message_id: string | null;
+}
+
+export interface Breach {
+  id: string;
+  address_id: string;
+  site_name: string;
+  title: string;
+  /** YYYY-MM-DD */
+  breach_date: string;
+  data: string[];
+  confirmed: boolean;
+  url: string;
+  found_at: number;
+}

@@ -1,5 +1,17 @@
 import { compact, type HttpClient, type RequestOptions } from "../http.js";
-import type { Address, AddressSettings, Digest, ExportCategory, ExportAddress, ExportData, ImportResult, Leak } from "../types.js";
+import type {
+  Address,
+  AddressSettings,
+  AgendaItem,
+  Breach,
+  Parcel,
+  Digest,
+  ExportCategory,
+  ExportAddress,
+  ExportData,
+  ImportResult,
+  Leak,
+} from "../types.js";
 import { Keys } from "./misc.js";
 
 export class Account {
@@ -29,6 +41,21 @@ export class Account {
   /** Leak history grouped by sender domain, newest first. */
   async leaks(opts?: RequestOptions): Promise<Leak[]> {
     return (await this.http.get<{ leaks: Leak[] }>("/v1/leaks", undefined, opts)).leaks;
+  }
+
+  /** Public data breaches that concern own addresses, newest first ([] when the server does not check). */
+  async breaches(opts?: RequestOptions): Promise<Breach[]> {
+    return (await this.http.get<{ breaches: Breach[] }>("/v1/breaches", undefined, opts)).breaches;
+  }
+
+  /** Upcoming invitations, ends of trials and renewals found in the mail, soonest first. */
+  async agenda(opts?: RequestOptions): Promise<AgendaItem[]> {
+    return (await this.http.get<{ items: AgendaItem[] }>("/v1/agenda", undefined, opts)).items;
+  }
+
+  /** Parcels found in the mail. */
+  async parcels(opts?: RequestOptions): Promise<Parcel[]> {
+    return (await this.http.get<{ parcels: Parcel[] }>("/v1/parcels", undefined, opts)).parcels;
   }
 
   /** Rejects future mail from `senderDomain` on every address that leaked to it. */
