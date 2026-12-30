@@ -47,7 +47,7 @@ export function ParcelsPage() {
         <ul className="card divide-y divide-zinc-200 dark:divide-zinc-800">
           {list.data.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="min-w-0 flex-1 basis-56 space-y-1">
                 <ParcelLine p={p} />
                 <p className="truncate text-xs text-zinc-500">
                   {p.site_name}

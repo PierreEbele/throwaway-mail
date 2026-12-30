@@ -32,7 +32,7 @@ export function AgendaLine({ e, children }: { e: AgendaItem; children?: ReactNod
   const set = useSetStatus();
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-56">
         <p className={`font-medium break-words ${e.status === "cancelled" ? "line-through" : ""}`}>
           {e.kind === "trial_end" ? t.trialEnd(e.site_name) : e.kind === "renewal" ? t.renewal(e.site_name) : e.title}
         </p>
