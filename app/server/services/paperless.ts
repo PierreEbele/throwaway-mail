@@ -2,6 +2,7 @@ import PostalMime, { type Attachment, type Email } from "postal-mime";
 import { asc, eq, lte } from "drizzle-orm";
 import type { Deps } from "../context.js";
 import { addresses, messages, paperlessAccounts, paperlessAddresses, paperlessOutbox, type Message } from "../db/schema.js";
+import { bodyText } from "../parser/index.js";
 import { decryptSecret } from "../lib/secrets.js";
 import type { PaperlessRoute } from "./paperless-routes.js";
 import { getState } from "./state.js";
@@ -109,22 +110,39 @@ export interface Part {
   content: Uint8Array;
 }
 
+/** What phones add by themselves under an empty mail. */
+const PHONE_SIGNATURE =
+  /^(?:(?:sent|get outlook) (?:from|for)|envoyé (?:de|depuis|à partir)|télécharger outlook|von mein\p{L}* .{1,40} gesendet|gesendet von|enviado desde|inviato da)[^\n]{0,80}$/iu;
+
+/** Nothing to read in the mail itself: no text besides a phone's signature, and no picture loaded from the web. */
+export function isEmptyMail(email: Pick<Email, "text" | "html">): boolean {
+  if (/<img\b[^>]*\bsrc\s*=\s*["']?https?:/i.test(email.html ?? "")) return false;
+  return bodyText({ text: email.text, html: email.html })
+    .replace(/\[(?:cid|image):[^\]]*\]/gi, "")
+    .replace(/[\p{Cf}\u034f]/gu, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .every((l) => /^[-_\s]*$/.test(l) || PHONE_SIGNATURE.test(l));
+}
+
 /** What is sent for one mail, always in the same order (paperless_outbox.done counts the parts already sent). */
 export function mailParts(raw: Uint8Array, email: Email, content: Filing["content"]): Part[] {
   const subject = email.subject?.replace(/\s+/g, " ").trim().slice(0, 120) || "Mail";
   const safe = (name: string) => name.replace(/[\p{Cc}\p{Cf}\p{Cs}\\/:*?"<>|]/gu, "_").slice(-150);
-  const parts: Part[] = [];
-  if (content !== "attachments") parts.push({ filename: safe(`${subject}.eml`), title: subject, content: raw });
-  if (content !== "mail")
-    email.attachments
-      .filter(isDocument)
-      .slice(0, MAX_PARTS)
-      .forEach((a, i) => {
-        const bytes = typeof a.content === "string" ? Buffer.from(a.content) : new Uint8Array(a.content as ArrayBuffer);
-        const ext = a.mimeType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
-        parts.push({ filename: safe(a.filename?.trim() || `${subject} ${i + 1}.${ext}`), content: bytes });
-      });
-  return parts;
+  const files =
+    content === "mail"
+      ? []
+      : email.attachments
+          .filter(isDocument)
+          .slice(0, MAX_PARTS)
+          .map((a, i): Part => {
+            const bytes = typeof a.content === "string" ? Buffer.from(a.content) : new Uint8Array(a.content as ArrayBuffer);
+            const ext = a.mimeType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
+            return { filename: safe(a.filename?.trim() || `${subject} ${i + 1}.${ext}`), content: bytes };
+          });
+  // An empty mail that only carries files would be a blank document next to them.
+  if (content === "attachments" || (files.length && isEmptyMail(email))) return files;
+  return [{ filename: safe(`${subject}.eml`), title: subject, content: raw }, ...files];
 }
 
 class PaperlessError extends Error {

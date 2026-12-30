@@ -84,12 +84,12 @@ PAPERLESS_URL=http://paperless:8000
 PAPERLESS_ROUTES='[{"address":"papers@example.com","token":"<token>","content":"both"},{"address":"papers@example.net","token":"<token>","tags":[4]}]'
 ```
 
-| Key       | Required | Meaning                                                                                   |
-| --------- | -------- | ----------------------------------------------------------------------------------------- |
-| `address` | yes      | Address of this app whose mail is filed                                                   |
-| `token`   | yes      | Paperless API token; its user needs the _add document_ permission and owns the documents  |
-| `tags`    | no       | IDs of Paperless tags to put on the documents (the token's user must be able to see them) |
-| `content` | no       | `attachments` (default), `mail` (the message itself, as `.eml`) or `both`                 |
+| Key       | Required | Meaning                                                                                                                    |
+| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `address` | yes      | Address of this app whose mail is filed                                                                                    |
+| `token`   | yes      | Paperless API token; its user needs the _add document_ permission and owns the documents                                   |
+| `tags`    | no       | IDs of Paperless tags to put on the documents (the token's user must be able to see them)                                  |
+| `content` | no       | `attachments` (default), `mail` (the message itself, as `.eml`) or `both` (only the attachments when the mail has no text) |
 
 - A [rule](user-guide.md#rules) can also file matching mail from any address.
 - These addresses have their own **Papers** folder in the sidebar instead of the Inbox, and each of their mails shows whether
