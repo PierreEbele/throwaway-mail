@@ -83,6 +83,7 @@ export function emptyEffect(): RuleEffect {
     categoryId: null,
     markRead: false,
     notify: [],
+    paperless: null,
     blockSender: false,
     pause: false,
   };
@@ -103,6 +104,7 @@ export function evaluate(list: Rule[], f: MailFacts): RuleEffect {
       else if (a.type === "set_category") e.categoryId = a.category_id;
       else if (a.type === "mark_read") e.markRead = true;
       else if (a.type === "notify") e.notify.push(...a.target_ids);
+      else if (a.type === "paperless") e.paperless ??= { content: a.content, tags: a.tags };
       else if (a.type === "block_sender") e.blockSender = true;
       else if (a.type === "pause_address") e.pause = true;
       else if (a.type === "stop") stop = true;

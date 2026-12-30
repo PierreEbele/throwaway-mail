@@ -14,6 +14,8 @@ import { backoffMs } from "./webhooks.js";
  * most GIVE_UP_MS), so nothing is lost while Paperless is down and nothing is kept afterwards.
  */
 
+/** Shown on a mail a rule wanted filed while its owner had no usable token. */
+export const NOT_CONNECTED = "Paperless is not connected (Account → Paperless-ngx)";
 export const GIVE_UP_MS = 3 * 86400_000;
 const TIMEOUT_MS = 60_000;
 /** An attempt in flight holds the row this long (a crash releases it afterwards). */
@@ -56,6 +58,12 @@ export function addressFiling(deps: Pick<Deps, "config" | "db">, address: { id: 
   const row = deps.db.select().from(paperlessAddresses).where(eq(paperlessAddresses.addressId, address.id)).get();
   const token = row && accountToken(deps, address.userId);
   return token ? { token, tags: JSON.parse(row.tagsJson) as number[], content: row.content } : null;
+}
+
+/** How a mail a rule wants filed is filed: with its owner's token, or null when they are not connected. */
+export function ruleFiling(deps: Pick<Deps, "config" | "db">, userId: string, rule: Omit<Filing, "token">): Filing | null {
+  const token = paperlessUrl(deps) && accountToken(deps, userId);
+  return token ? { token, tags: rule.tags, content: rule.content } : null;
 }
 
 /** Which of the user's addresses are filed: e-mails from PAPERLESS_ROUTES (any owner), and ids chosen in the app. */
@@ -156,9 +164,11 @@ export async function deliverToPaperless(deps: Deps, messageId: string): Promise
     });
     deps.bus.publish(msg.userId, { type: "address.updated", address_id: msg.addressId });
   };
-  const route = addressFiling(deps, { id: msg.addressId, userId: msg.userId }, msg.envelopeTo);
+  const route = row.filingJson
+    ? ruleFiling(deps, msg.userId, JSON.parse(row.filingJson) as Omit<Filing, "token">)
+    : addressFiling(deps, { id: msg.addressId, userId: msg.userId }, msg.envelopeTo);
   if (!route) {
-    finish("failed", "This address is no longer filed in Paperless");
+    finish("failed", row.filingJson ? NOT_CONNECTED : "This address is no longer filed in Paperless");
     return true;
   }
   let done = row.done;

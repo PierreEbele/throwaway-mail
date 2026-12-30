@@ -111,6 +111,58 @@ describe("Paperless-ngx settings in the app", () => {
     expect((await other.put(`/v1/paperless/addresses/${address.id}`, {})).status).toBe(404);
   });
 
+  it("files the mail a rule matches, once, with the rule's own tags", async () => {
+    const { t, user, address, uploads, settle } = await setup({ PAPERLESS_URL: "http://paperless:8000" });
+    const rule = {
+      name: "Invoices",
+      conditions: [{ type: "subject_contains", value: "invoice" }, { type: "has_attachments" }],
+      actions: [{ type: "paperless", content: "both", tags: [7] }],
+    };
+    expect((await user.post("/v1/rules", rule)).json.error.message).toMatch(/Connect Paperless/);
+    await user.put("/v1/paperless/account", { token: "good" });
+    const { id } = (await user.post("/v1/rules", rule)).json.rule;
+    const state = (r: any) => t.deps.db.select().from(messages).where(eq(messages.id, r.json.message_id)).get()!;
+
+    const first = await ingest(t, address.email, PDF.replace("ID@", "1@"));
+    await settle();
+    expect(uploads.map((u) => [u.name, u.tags])).toEqual([
+      ["Your invoice.eml", ["7"]],
+      ["invoice.pdf", ["7"]],
+    ]);
+    expect(state(first).paperless).toBe("sent");
+    const other = await ingest(t, address.email, PDF.replace("ID@", "2@").replace("Your invoice", "Hello"));
+    expect(state(other).paperless).toBeNull();
+
+    // The address's own setting comes first, and the mail is not filed twice.
+    await user.put(`/v1/paperless/addresses/${address.id}`, { tags: [4] });
+    await ingest(t, address.email, PDF.replace("ID@", "3@"));
+    await settle();
+    expect(uploads.slice(2).map((u) => [u.name, u.tags])).toEqual([["invoice.pdf", ["4"]]]);
+
+    // Disconnected: the mail says so instead of silently not being filed, and the rule can still be turned off.
+    await user.del("/v1/paperless/account");
+    const lost = await ingest(t, address.email, PDF.replace("ID@", "4@"));
+    expect(state(lost)).toMatchObject({ paperless: "failed", paperlessError: expect.stringMatching(/not connected/) });
+    expect((await user.patch(`/v1/rules/${id}`, { enabled: false })).status).toBe(200);
+  });
+
+  it("does not file blocked or quarantined mail for a rule", async () => {
+    const { t, user, address, uploads, fetchMock } = await setup({ PAPERLESS_URL: "http://paperless:8000" });
+    await user.put("/v1/paperless/account", { token: "good" });
+    fetchMock.mockClear();
+    const file = { type: "paperless", content: "both" };
+    for (const type of ["quarantine", "block"])
+      await user.post("/v1/rules", {
+        name: type,
+        conditions: [{ type: "subject_contains", value: type }],
+        actions: [{ type }, file],
+      });
+    await ingest(t, address.email, PDF.replace("Your invoice", "quarantine"));
+    await ingest(t, address.email, PDF.replace("Your invoice", "block").replace("ID@", "2@"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(uploads).toEqual([]);
+  });
+
   it("needs APP_SECRET to store a token", async () => {
     const { user } = await setup({ APP_SECRET: "", PAPERLESS_URL: "http://paperless:8000" });
     expect((await user.get("/v1/paperless")).json.paperless.can_store_token).toBe(false);

@@ -25,7 +25,7 @@ import { listed, looksLikeLeak, parseList, senderDomain } from "../../lib/sender
 import { boundedInput, runParser } from "../../parser/index.js";
 import { unsubscribeCandidates } from "../../parser/unsubscribe.js";
 import { pauseExpired } from "../reminders.js";
-import { addressFiling, deliverToPaperless } from "../paperless.js";
+import { addressFiling, deliverToPaperless, NOT_CONNECTED, ruleFiling } from "../paperless.js";
 import { handleReply, REVERSE_LOCAL_RE } from "../replies.js";
 import { authResult } from "./auth.js";
 import { afterStore, emitBlocked, recordLeak, rejectLockedLeak } from "./effects.js";
@@ -227,12 +227,17 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
     return { action: "reject", reason: "sender_not_site" };
   }
   // Catch-all mail kept for nobody and quarantined mail are not filed.
-  const paperless = !preservedForward && !effect.quarantine && !!addressFiling(deps, address, rcpt.full);
+  const mayFile = !preservedForward && !effect.quarantine;
+  const byAddress = mayFile && !!addressFiling(deps, address, rcpt.full);
+  // The address's own setting comes first: the mail is filed once.
+  const ruled = mayFile && !byAddress ? effect.paperless : null;
+  const paperless = byAddress || (!!ruled && !!ruleFiling(deps, address.userId, ruled));
   const kept = attachmentRows(deps, id, email.attachments, now);
   deps.db.transaction((tx) => {
     tx.insert(messages)
       .values({
-        paperless: paperless ? "pending" : null,
+        paperless: paperless ? "pending" : ruled ? "failed" : null,
+        paperlessError: ruled && !paperless ? NOT_CONNECTED : null,
         id,
         addressId: address.id,
         userId: address.userId,
@@ -281,7 +286,13 @@ export async function ingestMessage(deps: Deps, input: IngestInput): Promise<Ing
         .run();
     if (paperless)
       tx.insert(paperlessOutbox)
-        .values({ messageId: id, raw: Buffer.from(input.raw), nextAttemptAt: now, createdAt: now })
+        .values({
+          messageId: id,
+          raw: Buffer.from(input.raw),
+          filingJson: ruled ? JSON.stringify(ruled) : null,
+          nextAttemptAt: now,
+          createdAt: now,
+        })
         .run();
     for (const row of kept) tx.insert(messageAttachments).values(row).run();
     const items = [

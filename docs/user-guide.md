@@ -157,10 +157,16 @@ A rule is: **When** _all_ (or _any_) of its conditions are true, **then** do its
 | Failed sender checks: SPF, DKIM, DMARC or any (Authentication-Results) | **Pause the address**                                       |
 | Is a newsletter or bulk mail; contains a verification code             | **Stop**: the rules below are ignored for this mail         |
 |                                                                        | **Notify on a channel**, even if the address is muted       |
+|                                                                        | **File it in Paperless**, see below                         |
 
 Every condition can be reversed (_no (the opposite)_). The actions of every matching rule add up until a _Stop_.
 _Test against the last 20 messages_ shows which recent mail the conditions would match, without changing anything.
 The message view lists the rules that applied; the Rules page counts the matches.
+
+**File it in Paperless** sends the mail, its attachments or both to Paperless-ngx with your token (connect it first under
+**Account → Paperless-ngx**), with the tags you choose. For example: _subject contains "invoice"_ and _has attachments_.
+It happens when the mail arrives, since attachments are not kept afterwards: a rule does not act on older mail. An address
+that is already filed as a whole keeps its own setting. Blocked and quarantined mail is not filed.
 
 Patterns are limited to 200 characters, and patterns that could make matching very slow (repeated groups like
 `(a+)+`, back-references, look-arounds) are refused.

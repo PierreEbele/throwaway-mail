@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { patch, post } from "../../api";
 import type { RuleAction, RuleCondition, RuleTestResult } from "../../types";
 import { ErrorText, useToast } from "../../components/ui";
+import { PaperlessFields, usePaperlessSettings } from "../../components/PaperlessFields";
 import { invalidate } from "../../queries";
 import { timeAgo } from "../../util";
 import { useDestinations } from "../Addresses";
@@ -18,6 +20,7 @@ export function RuleEditor({ draft, onDone }: { draft: Draft; onDone: () => void
   const cats = useCategories();
   const dests = useDestinations();
   const channels = useChannels();
+  const paperless = usePaperlessSettings();
   const tch = useT().channels;
   const addrs = useAddresses();
   const [d, setD] = useState<Draft>(draft);
@@ -201,6 +204,14 @@ export function RuleEditor({ draft, onDone }: { draft: Draft; onDone: () => void
                 ))}
               </span>
             )}
+            {a.type === "paperless" &&
+              (paperless.data?.connected ? (
+                <PaperlessFields enabled content={a.content} tags={a.tags ?? []} onChange={(v) => setAct(i, { type: "paperless", ...v })} />
+              ) : (
+                <Link to="/account" className="text-xs underline">
+                  {t.connectPaperless}
+                </Link>
+              ))}
             {a.type === "set_category" && (
               <select
                 aria-label={t.category}

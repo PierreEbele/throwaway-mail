@@ -33,6 +33,7 @@ export function defaultAction(type: RuleAction["type"]): RuleAction {
   if (type === "forward_to") return { type, destination_id: "" };
   if (type === "set_category") return { type, category_id: "" };
   if (type === "notify") return { type, target_ids: [] };
+  if (type === "paperless") return { type, content: "attachments", tags: [] };
   return { type };
 }
 

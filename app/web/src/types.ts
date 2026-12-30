@@ -371,6 +371,7 @@ export type RuleAction =
   | { type: "forward_to"; destination_id: string }
   | { type: "set_category"; category_id: string }
   | { type: "mark_read" }
+  | { type: "paperless"; content: PaperlessContent; tags?: number[] }
   | { type: "block_sender" }
   | { type: "pause_address" }
   | { type: "stop" }

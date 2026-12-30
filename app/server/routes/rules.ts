@@ -7,6 +7,7 @@ import { newId } from "../lib/crypto.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { audit } from "../services/audit.js";
 import { clientIp } from "../lib/http.js";
+import { accountToken } from "../services/paperless.js";
 import { factsFromMessage, ruleActions, ruleConditions, ruleMatches } from "../services/rules/engine.js";
 import { conditionSchema, ruleBodySchema, type Action, type Condition } from "../services/rules/types.js";
 
@@ -59,6 +60,12 @@ function checkRefs(
     throw badRequest("A rule cannot both block and quarantine mail");
 }
 
+/** Checked when the actions are written only, so a rule can still be turned off after disconnecting. */
+function checkPaperless(deps: Deps, userId: string, actions: Action[]) {
+  if (actions.some((a) => a.type === "paperless") && !accountToken(deps, userId))
+    throw badRequest("Connect Paperless first (Account → Paperless-ngx)");
+}
+
 export function registerRules(r: ApiRouter) {
   const owned = (c: Ctx) => {
     const row = c
@@ -89,7 +96,7 @@ export function registerRules(r: ApiRouter) {
       summary: "Create a mail rule (added last)",
       description:
         "Conditions are combined with match = all (AND) or any (OR). Actions: block, quarantine, strip_attachments, forward_to, " +
-        "set_category, mark_read, block_sender, pause_address, stop. See docs/user-guide.md (Rules).",
+        "set_category, mark_read, paperless, block_sender, pause_address, stop. See docs/user-guide.md (Rules).",
       tags: ["rules"],
       auth: "user",
       body: ruleBodySchema,
@@ -99,6 +106,7 @@ export function registerRules(r: ApiRouter) {
       const d = c.get("deps");
       const user = c.get("user")!;
       checkRefs(d, user.id, body, body.conditions, body.actions);
+      checkPaperless(d, user.id, body.actions);
       const last = d.db
         .select({ p: max(rules.position) })
         .from(rules)
@@ -145,6 +153,7 @@ export function registerRules(r: ApiRouter) {
         category_id: body.category_id !== undefined ? body.category_id : row.categoryId,
       };
       checkRefs(d, user.id, scope, conditions, actions);
+      if (body.actions) checkPaperless(d, user.id, body.actions);
       d.db
         .update(rules)
         .set({

@@ -1,0 +1,1 @@
+ALTER TABLE `paperless_outbox` ADD `filing_json` text;

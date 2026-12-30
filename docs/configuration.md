@@ -89,6 +89,7 @@ PAPERLESS_ROUTES='[{"address":"papers@example.com","token":"<token>","content":"
 | `tags`    | no       | IDs of Paperless tags to put on the documents (the token's user must be able to see them) |
 | `content` | no       | `attachments` (default), `mail` (the message itself, as `.eml`) or `both`                 |
 
+- A [rule](user-guide.md#rules) can also file matching mail from any address.
 - These addresses have their own **Papers** folder in the sidebar instead of the Inbox, and each of their mails shows whether
   it was filed, is waiting, or was refused.
 - **Anyone who knows the address can add documents.** Use a token whose user can only add documents, since this app is

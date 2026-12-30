@@ -130,7 +130,7 @@ types: `sender` (`op`: `is`/`contains`/`ends_with`, `value`), `sender_domain`, `
 `category`, `has_attachments`, `size_over_kb`, `header_exists` (`name`), `header_equals` (`name`, `value`),
 `auth_failed` (`value`: `any`/`spf`/`dkim`/`dmarc`), `is_newsletter`, `has_code`; each takes `negate: true`. Action
 types: `block`, `quarantine`, `strip_attachments`, `forward_to` (`destination_id`), `set_category` (`category_id`),
-`mark_read`, `block_sender`, `pause_address`, `notify` (`target_ids`), `stop`.
+`mark_read`, `block_sender`, `pause_address`, `paperless` (`content`: `attachments`, `mail` or `both`; `tags`), `notify` (`target_ids`), `stop`.
 
 ```bash
 curl -s -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" $TM/v1/rules -d '{

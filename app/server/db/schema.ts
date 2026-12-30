@@ -743,6 +743,8 @@ export const paperlessOutbox = sqliteTable(
       .primaryKey()
       .references(() => messages.id, { onDelete: "cascade" }),
     raw: blob("raw", { mode: "buffer" }).notNull(),
+    /** JSON {content, tags} when a rule asked for it (null: the address's own setting). */
+    filingJson: text("filing_json"),
     /** Parts of the mail (itself, attachments) already sent. */
     done: integer("done").notNull().default(0),
     attempts: integer("attempts").notNull().default(0),

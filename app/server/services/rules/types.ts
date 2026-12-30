@@ -45,6 +45,12 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("mark_read") }),
   z.object({ type: z.literal("block_sender") }),
   z.object({ type: z.literal("pause_address") }),
+  // File the mail in Paperless-ngx with the rule owner's token (services/paperless.ts).
+  z.object({
+    type: z.literal("paperless"),
+    content: z.enum(["attachments", "mail", "both"]),
+    tags: z.array(z.number().int().positive()).max(50).default([]),
+  }),
   z.object({ type: z.literal("stop") }),
   // Notify these channels about the mail, even when the address is muted or outside their scope.
   z.object({ type: z.literal("notify"), target_ids: z.array(z.string().min(1).max(64)).min(1).max(10) }),
@@ -91,6 +97,8 @@ export interface RuleEffect {
   markRead: boolean;
   /** Notification channels a rule asked for. */
   notify: string[];
+  /** File the mail in Paperless-ngx (the first matching rule decides how). */
+  paperless: { content: "attachments" | "mail" | "both"; tags: number[] } | null;
   blockSender: boolean;
   pause: boolean;
 }
