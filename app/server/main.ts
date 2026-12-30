@@ -15,6 +15,7 @@ import { probeTick } from "./services/probe.js";
 import { startSubmission } from "./services/submission.js";
 import { processPaperlessOutbox } from "./services/paperless.js";
 import { remindDeadlines } from "./services/agenda.js";
+import { breachChecks, checkBreaches } from "./services/breaches.js";
 import { wakeSnoozed } from "./services/snooze.js";
 import { processWebhookOutbox } from "./services/webhooks.js";
 import { resetDemo } from "./services/demo.js";
@@ -149,6 +150,23 @@ const paperlessTimer = setInterval(() => {
 paperlessTimer.unref();
 if (config.PAPERLESS_URL) logger.info("Paperless", { url: config.PAPERLESS_URL, routes: config.paperlessRoutes.length });
 
+let breachTimer: NodeJS.Timeout | null = null;
+if (breachChecks(deps)) {
+  const check = () =>
+    checkBreaches(deps)
+      .then(({ found, errors }) => {
+        metrics.job("breaches", !errors.length, errors.join("; ") || `${found} new breach(es)`);
+        if (errors.length) logger.warn("some domains could not be searched for breaches", { errors });
+      })
+      .catch((e) => {
+        metrics.job("breaches", false, (e as Error).message);
+        logger.warn("breach check failed", { err: e as Error });
+      });
+  void check();
+  breachTimer = setInterval(() => void check(), 24 * 3600_000);
+  breachTimer.unref();
+}
+
 let demoTimer: NodeJS.Timeout | null = null;
 if (config.DEMO_MODE) {
   logger.warn("DEMO MODE: domains, destinations, users, keys and notifications are read-only, nothing is forwarded", {
@@ -176,6 +194,7 @@ function shutdown(signal: string) {
   clearInterval(paperlessTimer);
   clearInterval(summaryTimer);
   if (backupTimer) clearInterval(backupTimer);
+  if (breachTimer) clearInterval(breachTimer);
   if (demoTimer) clearInterval(demoTimer);
   deps.mailboxes.stop();
   void stopSubmission?.();

@@ -200,6 +200,7 @@ export type NotifyEvent =
   | "message.blocked"
   | "message.reminder"
   | "deadline.soon"
+  | "breach.found"
   | "forward.failed";
 
 export interface NotifyTarget {

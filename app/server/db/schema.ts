@@ -788,6 +788,32 @@ export const parcels = sqliteTable(
   (t) => [uniqueIndex("parcels_user_number_uq").on(t.userId, t.number), index("parcels_message_idx").on(t.messageId)],
 );
 
+/** Public data breaches that concern an address (services/breaches.ts). */
+export const breaches = sqliteTable(
+  "breaches",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    addressId: text("address_id")
+      .notNull()
+      .references(() => addresses.id, { onDelete: "cascade" }),
+    /** Its name on Have I Been Pwned. */
+    name: text("name").notNull(),
+    title: text("title").notNull(),
+    /** YYYY-MM-DD */
+    breachDate: text("breach_date").notNull(),
+    /** JSON array of what was exposed ("Passwords"...). */
+    dataJson: text("data_json").notNull(),
+    /** The address itself was found, not only its site. */
+    confirmed: integer("confirmed", { mode: "boolean" }).notNull(),
+    foundAt: integer("found_at").notNull(),
+    dismissedAt: integer("dismissed_at"),
+  },
+  (t) => [uniqueIndex("breaches_uq").on(t.addressId, t.name), index("breaches_user_idx").on(t.userId)],
+);
+
 /** Dates found in the mail (services/agenda.ts): invitations, ends of trials, renewals. */
 export const agendaItems = sqliteTable(
   "agenda_items",

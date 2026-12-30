@@ -22,6 +22,7 @@ import { shares } from "./messages/shares";
 import { channels } from "./messages/channels";
 import { later } from "./messages/later";
 import { agenda } from "./messages/agenda";
+import { breaches } from "./messages/breaches";
 import { parcels } from "./messages/parcels";
 import { paperless } from "./messages/paperless";
 
@@ -51,6 +52,7 @@ const areas = {
   channels,
   later,
   agenda,
+  breaches,
   parcels,
   paperless,
 };

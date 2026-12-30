@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { get } from "./api";
-import type { AgendaItem, Parcel, Share, SnoozedMessage } from "./types";
+import type { AgendaItem, Breach, Parcel, Share, SnoozedMessage } from "./types";
 
 /** Shares of the signed-in user and whether sharing is turned on for the server (cached for the menus). */
 export function useShares() {
@@ -19,6 +19,11 @@ export function useSnoozed(enabled = true) {
 /** Parcels found in the mail, those on their way first. */
 export function useParcels(enabled = true) {
   return useQuery({ queryKey: ["parcels"], enabled, queryFn: () => get<{ parcels: Parcel[] }>("/v1/parcels").then((r) => r.parcels) });
+}
+
+/** Public data breaches; `enabled` is false when the server does not check. */
+export function useBreaches() {
+  return useQuery({ queryKey: ["breaches"], queryFn: () => get<{ enabled: boolean; breaches: Breach[] }>("/v1/breaches") });
 }
 
 /** Upcoming dates found in the mail, and the calendar feed's token. */

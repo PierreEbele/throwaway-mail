@@ -519,3 +519,16 @@ export interface AgendaItem {
   site_name: string;
   message_id: string | null;
 }
+
+export interface Breach {
+  id: string;
+  address_id: string;
+  site_name: string;
+  title: string;
+  /** YYYY-MM-DD */
+  breach_date: string;
+  data: string[];
+  confirmed: boolean;
+  url: string;
+  found_at: number;
+}

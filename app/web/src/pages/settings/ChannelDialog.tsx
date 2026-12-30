@@ -36,6 +36,7 @@ export const DEFAULT_EVENTS = [
   "leak.detected",
   "message.reminder",
   "deadline.soon",
+  "breach.found",
   "address.expiring",
   "address.burned",
   "address.rotated",
@@ -44,7 +45,7 @@ export const DEFAULT_EVENTS = [
 /** Same defaults as the server (services/notify-format.ts). */
 export function defaultLevel(type: string): NotifyLevel {
   if (type === "system.alert") return "urgent";
-  if (type === "code.received" || type === "leak.detected" || type === "message.reminder") return "high";
+  if (type === "code.received" || type === "leak.detected" || type === "breach.found" || type === "message.reminder") return "high";
   if (type === "message.received" || type === "address.expiring" || type === "deadline.soon" || type === "forward.failed") return "default";
   return "low";
 }

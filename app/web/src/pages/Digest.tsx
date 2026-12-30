@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, post } from "../api";
 import type { Address, Digest, LeakGroup } from "../types";
 import { ErrorText, PageHeader, Spinner, confirmAction, useToast } from "../components/ui";
+import { BreachList } from "../components/Breaches";
 import { formatNumber, fullDate, timeAgo } from "../util";
 import { useT } from "../i18n";
 
@@ -125,6 +126,7 @@ export function DigestPage() {
           <List title={t.expiring} items={d.expiring} empty={t.noExpiring} extra={(a) => fullDate(a.expires_at)} />
           <List title={t.created} items={d.created} empty={t.noCreated} extra={(a) => timeAgo(a.created_at)} />
           <LeakHistory />
+          <BreachList />
           <List title={t.silent} items={d.silent} empty={t.noSilent} extra={(a) => t.createdAgo(timeAgo(a.created_at))} />
         </div>
       )}

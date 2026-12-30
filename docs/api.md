@@ -100,6 +100,7 @@ const { code } = await tm.addresses.waitForCode(addr.id, { since: Date.now(), ti
 | Messages      | `GET /v1/addresses/:id/messages`, `GET/PATCH/DELETE /v1/messages/:id` (`read`, `archived`, `snooze_until`), `GET /v1/snoozed`, `GET /v1/messages/:id/attachments/:aid`, `POST /v1/addresses/:id/messages/bulk`, `GET /v1/addresses/:id/code`                                                                           |
 | Parcels       | `GET /v1/parcels`, `PATCH /v1/parcels/:id` `{delivered}`, `DELETE /v1/parcels/:id`                                                                                                                                                                                                                                     |
 | Paperless     | `GET /v1/paperless`, `PUT/DELETE /v1/paperless/account` `{token}`, `GET /v1/paperless/tags`, `PUT/DELETE /v1/paperless/addresses/:id` `{tags, content}`, `PUT /v1/admin/paperless` `{url}` (admin)                                                                                                                     |
+| Breaches      | `GET /v1/breaches`, `POST /v1/breaches/:id/dismiss`                                                                                                                                                                                                                                                                    |
 | Agenda        | `GET /v1/agenda`, `PATCH /v1/agenda/:id` `{status: added \| dismissed}`, `PUT /v1/agenda/reminder` `{days}`, `POST /v1/agenda/feed` `{enabled}`, `GET /feeds/calendar/<token>.ics`                                                                                                                                     |
 | Newsletters   | `POST /v1/messages/:id/unsubscribe`                                                                                                                                                                                                                                                                                    |
 | Protection    | `POST /v1/addresses/:id/senders`, `/replace`, `/extend`, `/feed`; `POST /v1/panic`                                                                                                                                                                                                                                     |
@@ -264,22 +265,23 @@ hours); the other routes take the token in `X-Share-Token` and the key in `X-Sha
 A notification target of kind `webhook` receives a `POST` for each subscribed event. Events are written to an outbox
 first and delivered from there, so nothing is lost while the endpoint is down.
 
-| Type               | When                                                                        | `data`                                                                             |
-| ------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `message.received` | A mail was stored                                                           | `address_id`, `address`, `site`, `message_id`, `from`, `subject`, `preview`        |
-| `code.received`    | A stored mail has a verification code                                       | the same + `code`                                                                  |
-| `message.reminder` | A mail put off for later is back in the inbox                               | `address_id`, `address`, `site`, `message_id`, `from`, `subject`                   |
-| `deadline.soon`    | A free trial ends or a subscription renews soon                             | `address_id`, `address`, `site`, `message_id`, `kind`, `day`, `days_left`          |
-| `message.blocked`  | A mail for an existing address was rejected                                 | `address_id`, `address`, `site`, `from`, `reason`                                  |
-| `leak.detected`    | Mail from a sender that is not the site (`rejected: true` with a site lock) | `address_id`, `address`, `site`, `from`, …                                         |
-| `address.created`  | An address was created (UI, API, on-the-fly, auto-create)                   | `address_id`, `address`, `site`, `site_url`, `label`, `expires_at`, `auto_created` |
-| `address.deleted`  | An address was deleted                                                      | `address_id`                                                                       |
-| `address.expiring` | An address expires within 24 h                                              | `address_id`, `address`, `site`, `expires_at`                                      |
-| `address.expired`  | An address reached its expiry date and was paused                           | `address_id`, `address`, `site`, `expires_at`                                      |
-| `address.burned`   | Paused automatically (after a code / after N mails)                         | message fields + `reason`                                                          |
-| `message.sent`     | A new mail was sent from an alias (SMTP, web or API)                        | `address_id`, `address`, `site`, `to`, `subject`, `message_id`, `channel`          |
-| `forward.failed`   | The SMTP server of an IMAP domain refused a forward for good                | `address_id`, `address`, `site`, `message_id`, `to`, `error`                       |
-| `system.alert`     | Failed backup or delivery probe (admins)                                    | depends on the alert                                                               |
+| Type               | When                                                                        | `data`                                                                                           |
+| ------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `message.received` | A mail was stored                                                           | `address_id`, `address`, `site`, `message_id`, `from`, `subject`, `preview`                      |
+| `code.received`    | A stored mail has a verification code                                       | the same + `code`                                                                                |
+| `message.reminder` | A mail put off for later is back in the inbox                               | `address_id`, `address`, `site`, `message_id`, `from`, `subject`                                 |
+| `deadline.soon`    | A free trial ends or a subscription renews soon                             | `address_id`, `address`, `site`, `message_id`, `kind`, `day`, `days_left`                        |
+| `breach.found`     | A public data breach concerns an address                                    | `address_id`, `address`, `addresses`, `site`, `breach`, `breach_date`, `breach_url`, `confirmed` |
+| `message.blocked`  | A mail for an existing address was rejected                                 | `address_id`, `address`, `site`, `from`, `reason`                                                |
+| `leak.detected`    | Mail from a sender that is not the site (`rejected: true` with a site lock) | `address_id`, `address`, `site`, `from`, …                                                       |
+| `address.created`  | An address was created (UI, API, on-the-fly, auto-create)                   | `address_id`, `address`, `site`, `site_url`, `label`, `expires_at`, `auto_created`               |
+| `address.deleted`  | An address was deleted                                                      | `address_id`                                                                                     |
+| `address.expiring` | An address expires within 24 h                                              | `address_id`, `address`, `site`, `expires_at`                                                    |
+| `address.expired`  | An address reached its expiry date and was paused                           | `address_id`, `address`, `site`, `expires_at`                                                    |
+| `address.burned`   | Paused automatically (after a code / after N mails)                         | message fields + `reason`                                                                        |
+| `message.sent`     | A new mail was sent from an alias (SMTP, web or API)                        | `address_id`, `address`, `site`, `to`, `subject`, `message_id`, `channel`                        |
+| `forward.failed`   | The SMTP server of an IMAP domain refused a forward for good                | `address_id`, `address`, `site`, `message_id`, `to`, `error`                                     |
+| `system.alert`     | Failed backup or delivery probe (admins)                                    | depends on the alert                                                                             |
 
 `message.blocked` reasons: `address_paused`, `address_archived`, `address_expired`, `sender_blocked`,
 `promotional_blocked`, `sender_not_site`. Quarantined mail is stored, so it sends `message.received`. Forwards done

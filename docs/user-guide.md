@@ -265,6 +265,12 @@ On the address page:
 **This week → Leak history by sender** groups leaks by sender domain across all your addresses, with
 _Block everywhere_.
 
+**Public data breaches**, when the server checks them (`HIBP_CHECK` or `HIBP_API_KEY`, see
+[configuration](configuration.md)): once a day, your addresses are compared with
+[Have I Been Pwned](https://haveibeenpwned.com). If a site was breached after you gave it an address, a warning shows on
+the address and under **This week**, with a notification. _May be in it_ means that only the site is known;
+_is in the breach_, that the address itself was found. _Done_ hides it.
+
 ## Notifications
 
 - **Desktop notifications** (Account): while the app is open in a tab, a system notification shows new mail; mail

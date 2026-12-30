@@ -45,6 +45,7 @@ import { registerRules } from "./routes/rules.js";
 import { registerForwarding } from "./routes/forwarding.js";
 import { registerQuarantine } from "./routes/quarantine.js";
 import { registerAgenda } from "./routes/agenda.js";
+import { registerBreaches } from "./routes/breaches.js";
 import { registerParcels } from "./routes/parcels.js";
 import { registerPaperless } from "./routes/paperless.js";
 import { registerDeliveries } from "./routes/deliveries.js";
@@ -186,6 +187,7 @@ export function createApp(deps: Deps) {
   registerQuarantine(api);
   registerPaperless(api);
   registerParcels(api);
+  registerBreaches(api);
   registerAgenda(api);
   registerDeliveries(api);
   registerShares(api);

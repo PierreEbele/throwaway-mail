@@ -9,7 +9,8 @@ import { invalidate } from "../../queries";
 import { hostOf, timeAgo } from "../../util";
 import { DOT, useCategories } from "../mailbox/shared";
 import { ExpiryBanner, LeakBanner, NoMailBanner } from "./Banners";
-import { useSiteRejected } from "./hooks";
+import { useReplace, useSiteRejected } from "./hooks";
+import { BreachBanners } from "../../components/Breaches";
 
 /** Title, address, actions (pin, category, pause, delete) and the status banners. */
 export function AddressHeader({
@@ -28,6 +29,7 @@ export function AddressHeader({
   const toast = useToast();
   const categories = useCategories();
   const rejected = useSiteRejected(a);
+  const replace = useReplace(a);
   const t = useT().addressHeader;
   const tc = useT().common;
   const tm = useT().mailbox;
@@ -153,6 +155,7 @@ export function AddressHeader({
       {a.no_mail_warning && !a.site_rejected && <NoMailBanner a={a} />}
       {a.site_rejected && <p className="mt-2 text-sm text-zinc-500">{t.reported(a.site_name, a.domain)}</p>}
       {a.leak && <LeakBanner a={a} onPause={() => onUpdate({ status: "paused" })} />}
+      <BreachBanners addressId={a.id} onReplace={replace} />
     </div>
   );
 }

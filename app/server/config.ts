@@ -38,6 +38,10 @@ const EnvSchema = z.object({
   PAPERLESS_URL: z.string().url().optional(),
   /** JSON array of { address, token, tags?, content? } (docs/configuration.md#paperless-ngx). */
   PAPERLESS_ROUTES: z.string().default(""),
+  /** Compare addresses' sites with the public list of breaches of Have I Been Pwned, once a day. Sends nothing about them. */
+  HIBP_CHECK: bool,
+  /** Have I Been Pwned API key: also searches the domains verified on that account (their names are sent). */
+  HIBP_API_KEY: z.string().optional(),
   /** Enables GET /metrics (Prometheus) for clients sending Authorization: Bearer <METRICS_TOKEN>. */
   METRICS_TOKEN: z.string().min(16).optional(),
   COOKIE_SECURE: z.string().optional(),
