@@ -2,7 +2,8 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import type { ApiRouter } from "../lib/http.js";
 import { addresses, breaches } from "../db/schema.js";
 import { notFound } from "../lib/errors.js";
-import { breachChecks, breachUrl } from "../services/breaches.js";
+import { breachChecks } from "../services/breaches.js";
+import { breachUrl } from "../services/hibp.js";
 
 /** Public data breaches that concern own addresses (Have I Been Pwned). */
 export function registerBreaches(r: ApiRouter) {
